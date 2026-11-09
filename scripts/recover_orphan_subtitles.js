@@ -5,7 +5,7 @@
 // overwritten metadata write. Dry-run by default; pass --apply to persist.
 const fs = require('node:fs');
 const path = require('node:path');
-const { Client } = require('pg');
+const { pool } = require('../src/db');
 
 const uploadsRoot = path.resolve(__dirname, '..', 'uploads');
 
@@ -90,12 +90,9 @@ async function main() {
   const args = readArgs(process.argv.slice(2));
   if (args.help) return printHelp();
   if (!args.assetId) throw new Error('--asset-id is required');
-  if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is required (run inside the app container)');
-
   const files = findSubtitleFiles(uploadsRoot, args.assetId);
   if (!files.length) throw new Error(`No matching generated VTT files found under ${uploadsRoot}`);
-  const client = new Client({ connectionString: process.env.DATABASE_URL });
-  await client.connect();
+  const client = await pool.connect();
   try {
     if (args.apply) await client.query('BEGIN');
     const assetResult = await client.query(
@@ -175,7 +172,8 @@ async function main() {
     if (args.apply) await client.query('ROLLBACK').catch(() => {});
     throw error;
   } finally {
-    await client.end();
+    client.release();
+    await pool.end();
   }
 }
 
