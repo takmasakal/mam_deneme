@@ -305,3 +305,6 @@ button.subtitle-delete-btn:focus-visible {
   .s3-share-row > .s3-share-actions { grid-column: 1 / -1; justify-content: stretch; }
   .s3-share-actions button { flex: 1 1 auto; }
 }
+
+.identity-group-button { width: 100%; grid-template-columns: minmax(0, 1fr) auto; text-align: left; cursor: pointer; background: transparent; }
+.identity-group-button:hover, .identity-group-button.is-selected { border-color: var(--v2-accent); background: rgba(247,184,61,.1); }
