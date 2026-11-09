@@ -230,7 +230,7 @@
   const localizedSettingsNotice = (en, tr) => language === 'tr' ? tr : en;
   const localizedSettingsLabel = (value) => language === 'tr' ? (settingsTurkishText[value] || value) : value;
   function localizeSettingsText() {
-    document.querySelectorAll('.settings-view h2:not([data-v2-i18n]), .settings-view h3:not([data-v2-i18n]), .settings-view h4:not([data-v2-i18n]), .settings-view legend:not([data-v2-i18n]), .settings-view label > span:not([data-v2-i18n]), .settings-view button:not([data-v2-i18n]), .settings-view option:not([data-v2-i18n]), .settings-view strong:not([data-v2-i18n]), .settings-view p:not([data-v2-i18n])').forEach((element) => {
+    document.querySelectorAll('.settings-view h2:not([data-v2-i18n]), .settings-view h3:not([data-v2-i18n]), .settings-view h4:not([data-v2-i18n]), .settings-view legend:not([data-v2-i18n]), .settings-view label > span:not([data-v2-i18n]), .settings-view button:not([data-v2-i18n]):not(.identity-group-button), .settings-view option:not([data-v2-i18n]), .settings-view strong:not([data-v2-i18n]), .settings-view p:not([data-v2-i18n])').forEach((element) => {
       if (!element.dataset.v2SettingsEn) element.dataset.v2SettingsEn = String(element.textContent || '').trim();
       const original = element.dataset.v2SettingsEn;
       if (language === 'tr' && settingsTurkishText[original]) element.textContent = settingsTurkishText[original];
@@ -906,18 +906,70 @@
     }
   }
 
+  const identityGroupMemberCounts = new Map();
+  let selectedIdentityGroupId = '';
+  let identityGroupsCache = [];
+  let identityGroupMemberRequestId = 0;
+
+  function renderIdentityGroupRows(groups) {
+    byId('v2IdentityGroups').innerHTML = groups.map((item) => {
+      const groupId = String(item.id || '').trim();
+      const count = identityGroupMemberCounts.get(groupId);
+      const countLabel = count == null
+        ? localizedSettingsNotice('Select to load members', 'Üyeleri görmek için seçin')
+        : localizedSettingsNotice(`${count} members`, `${count} üye`);
+      return `<button class="settings-record identity-group-button${selectedIdentityGroupId === groupId ? ' is-selected' : ''}" type="button" data-identity-group-id="${escapeHtml(groupId)}"><strong>${escapeHtml(item.path || item.name || '-')}</strong><span>${escapeHtml(item.realm || '-')} · ${escapeHtml(countLabel)}</span></button>`;
+    }).join('') || `<div class="diagnostic-empty">${escapeHtml(localizedSettingsNotice('No groups found.', 'Grup bulunamadı.'))}</div>`;
+  }
+
+  async function loadV2IdentityGroupMembers(groupId) {
+    const selectedId = String(groupId || '').trim();
+    if (!selectedId) return;
+    const requestId = ++identityGroupMemberRequestId;
+    selectedIdentityGroupId = selectedId;
+    const usersRows = byId('v2IdentityUsers');
+    const usersHeading = document.querySelector('.settings-identity-columns > div:nth-child(2) h4');
+    if (usersHeading) usersHeading.textContent = localizedSettingsNotice('Users', 'Kullanıcılar');
+    usersRows.innerHTML = `<div class="diagnostic-empty">${escapeHtml(localizedSettingsNotice('Loading group members...', 'Grup üyeleri yükleniyor...'))}</div>`;
+    renderIdentityGroupRows(identityGroupsCache);
+    try {
+      const result = await api(`/api/admin/identity/groups/${encodeURIComponent(selectedId)}/members`);
+      if (requestId !== identityGroupMemberRequestId) return;
+      const users = Array.isArray(result.users) ? result.users : [];
+      const count = Number(result.memberCount ?? users.length);
+      identityGroupMemberCounts.set(selectedId, count);
+      const groupName = String(result.groupName || '').trim();
+      if (usersHeading) usersHeading.textContent = `${localizedSettingsNotice('Users', 'Kullanıcılar')}${groupName ? ` · ${groupName}` : ''} (${count})`;
+      usersRows.innerHTML = users.map((item) => `<div class="settings-record"><strong>${escapeHtml(item.username || '-')}</strong><span>${escapeHtml(item.displayName || item.email || item.realm || '-')}</span></div>`).join('')
+        || `<div class="diagnostic-empty">${escapeHtml(localizedSettingsNotice('No users in this group.', 'Bu grupta kullanıcı yok.'))}</div>`;
+      renderIdentityGroupRows(identityGroupsCache);
+    } catch (_error) {
+      if (requestId !== identityGroupMemberRequestId) return;
+      usersRows.innerHTML = `<div class="diagnostic-empty">${escapeHtml(localizedSettingsNotice('Could not load group members.', 'Grup üyeleri yüklenemedi.'))}</div>`;
+    }
+  }
+
   async function loadV2Identity() {
     const q = byId('v2IdentityUserSearch').value.trim();
+    if (q.length >= 2) {
+      selectedIdentityGroupId = '';
+      identityGroupMemberRequestId += 1;
+    }
     const result = await api(`/api/admin/identity/overview${q.length >= 2 ? `?userQ=${encodeURIComponent(q)}` : ''}`);
     const users = result.users || [], groups = result.groups || [], mamOnly = result.mamOnlyGroups || [];
     byId('v2IdentitySummary').innerHTML = `<div><strong>${users.length}</strong><p>Users</p></div><div><strong>${groups.length}</strong><p>Groups</p></div><div><strong>${escapeHtml(result.source || '-')}</strong><p>Source</p></div>`;
-    byId('v2IdentityGroups').innerHTML = groups.map((item) => `<div class="settings-record"><strong>${escapeHtml(item.path || item.name || '-')}</strong><span>${escapeHtml(item.realm || '-')}</span></div>`).join('');
-    byId('v2IdentityUsers').innerHTML = users.map((item) => `<div class="settings-record"><strong>${escapeHtml(item.username || '-')}</strong><span>${escapeHtml(item.displayName || item.email || item.realm || '-')}</span></div>`).join('');
+    identityGroupsCache = groups;
+    renderIdentityGroupRows(groups);
+    byId('v2IdentityUsers').innerHTML = users.map((item) => `<div class="settings-record"><strong>${escapeHtml(item.username || '-')}</strong><span>${escapeHtml(item.displayName || item.email || item.realm || '-')}</span></div>`).join('')
+      || (q.length >= 2
+        ? `<div class="diagnostic-empty">${escapeHtml(localizedSettingsNotice('No users found.', 'Kullanıcı bulunamadı.'))}</div>`
+        : `<div class="diagnostic-empty">${escapeHtml(localizedSettingsNotice('Select a group to view its users.', 'Kullanıcılarını görmek için bir grup seçin.'))}</div>`);
     byId('v2MamGroups').innerHTML = mamOnly.map((name) => `<div class="settings-record"><strong>${escapeHtml(name)}</strong><span>MAM DB</span></div>`).join('');
     const groupNames = Array.from(new Set(groups.map((item) => String(item.path || item.name || '').trim()).concat(mamOnly).filter(Boolean))).sort((a, b) => a.localeCompare(b));
     byId('v2IdentityGroupOptions').innerHTML = groupNames.map((name) => `<option value="${escapeHtml(name)}"></option>`).join('');
     byId('v2IdentityUserOptions').innerHTML = users.map((item) => String(item.username || '').trim()).filter(Boolean).sort((a, b) => a.localeCompare(b)).map((name) => `<option value="${escapeHtml(name)}"></option>`).join('');
     localizeSettingsText();
+    if (selectedIdentityGroupId) await loadV2IdentityGroupMembers(selectedIdentityGroupId);
   }
 
   async function loadV2GroupAdmins() {
@@ -1438,6 +1490,10 @@
   byId('v2ProxySuggestions').addEventListener('click', (event) => { const button = event.target.closest('[data-proxy-suggestion-id]'); if (!button) return; byId('v2ProxyAssetName').value = button.dataset.proxySuggestionName; byId('v2ProxyAssetName').dataset.assetId = button.dataset.proxySuggestionId; event.currentTarget.hidden = true; });
   byId('v2RunProxyTool').addEventListener('click', async (event) => { const name = byId('v2ProxyAssetName').value.trim(); if (!name) return; event.currentTarget.disabled = true; const status = byId('v2ProxyStatus'); status.classList.remove('is-success', 'is-error'); status.textContent = localizedSettingsNotice('Generating...', 'Proxy üretiliyor...'); const payload = { assetName:name, assetId:byId('v2ProxyAssetName').dataset.assetId || undefined, mode:byId('v2ProxyAction').value, timecode:byId('v2ProxyTimecode').value.trim() }; try { const result = await api('/api/admin/proxy-tools/run', { method:'POST', body:JSON.stringify(payload) }); status.textContent = `${localizedSettingsNotice('Proxy generated', 'Proxy üretildi')}: ${result.assetTitle || result.assetId}`; status.classList.add('is-success'); } catch (error) { status.textContent = error.message; status.classList.add('is-error'); } finally { event.currentTarget.disabled = false; } });
   byId('v2RefreshIdentity').addEventListener('click', () => Promise.all([loadV2Identity(), loadV2GroupAdmins()]).catch((error) => settingsMessage(error.message)));
+  byId('v2IdentityGroups').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-identity-group-id]');
+    if (button) loadV2IdentityGroupMembers(button.dataset.identityGroupId);
+  });
   byId('v2IdentityUserSearchBtn').addEventListener('click', () => loadV2Identity().catch((error) => settingsMessage(error.message)));
   byId('v2IdentityUserSearch').addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); loadV2Identity().catch((error) => settingsMessage(error.message)); } });
   const selectedGroupAdminScopes = () => Array.from(byId('v2GroupAdminScopes').querySelectorAll('input:checked')).map((input) => input.value);

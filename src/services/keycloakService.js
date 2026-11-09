@@ -474,12 +474,17 @@ function createKeycloakService(deps = {}) {
   }
 
   async function fetchKeycloakGroupMembers(groupNames = [], options = {}) {
+    const requestedGroupIds = new Set(
+      (Array.isArray(options.groupIds) ? options.groupIds : [options.groupIds])
+        .map((id) => String(id || '').trim())
+        .filter(Boolean)
+    );
     const requested = new Set(
       (Array.isArray(groupNames) ? groupNames : [groupNames])
         .map((name) => normalizeIdentityKey(String(name || '').replace(/^\/+/, '').split('/').filter(Boolean).pop() || name))
         .filter(Boolean)
     );
-    if (!requested.size) return { users: [], realmByUsername: new Map(), groupPathsByUsername: new Map() };
+    if (!requested.size && !requestedGroupIds.size) return { users: [], realmByUsername: new Map(), groupPathsByUsername: new Map() };
     const token = await getKeycloakAdminAccessToken();
     if (!token) return { users: [], realmByUsername: new Map(), groupPathsByUsername: new Map() };
     const { groups } = await fetchKeycloakGroups();
@@ -489,6 +494,7 @@ function createKeycloakService(deps = {}) {
     const groupPathsByUsername = new Map();
     const seen = new Set();
     const matchingGroups = (Array.isArray(groups) ? groups : []).filter((group) => {
+      if (requestedGroupIds.size) return requestedGroupIds.has(String(group?.id || '').trim());
       const names = [
         group.name,
         String(group.path || '').split('/').filter(Boolean).pop()

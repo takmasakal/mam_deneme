@@ -725,6 +725,40 @@ app.get('/api/admin/identity/overview', async (req, res) => {
   }
 });
 
+app.get('/api/admin/identity/groups/:groupId/members', async (req, res) => {
+  try {
+    const effective = await requireSuperAdminRequest(req, res);
+    if (!effective) return null;
+    const groupId = String(req.params.groupId || '').trim();
+    if (!groupId || typeof fetchKeycloakGroupMembers !== 'function') {
+      return res.status(400).json({ error: 'Invalid group id' });
+    }
+    const { groups } = typeof fetchKeycloakGroups === 'function'
+      ? await fetchKeycloakGroups()
+      : { groups: [] };
+    const group = (Array.isArray(groups) ? groups : []).find((item) => String(item?.id || '').trim() === groupId);
+    if (!group) return res.status(404).json({ error: 'Group not found' });
+    const membership = await fetchKeycloakGroupMembers([], { groupIds: [groupId], maxPerGroup: 1000 });
+    const users = (Array.isArray(membership?.users) ? membership.users : [])
+      .filter((user) => isVisibleKeycloakUser(user))
+      .map((user) => {
+        const username = String(user?.username || '').trim().toLowerCase();
+        return {
+          id: String(user?.id || '').trim(),
+          username,
+          displayName: [user?.firstName, user?.lastName].map((item) => String(item || '').trim()).filter(Boolean).join(' '),
+          email: String(user?.email || '').trim(),
+          realm: String(membership?.realmByUsername?.get(username) || group.realm || '').trim()
+        };
+      })
+      .filter((user) => user.username)
+      .sort((a, b) => a.username.localeCompare(b.username));
+    return res.json({ groupId, groupName: String(group.path || group.name || ''), memberCount: users.length, users });
+  } catch (_error) {
+    return res.status(500).json({ error: 'Failed to load group members' });
+  }
+});
+
 app.get('/api/admin/group-admins', async (req, res) => {
   try {
     const effective = await requireSuperAdminRequest(req, res);
