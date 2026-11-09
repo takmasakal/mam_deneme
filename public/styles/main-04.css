@@ -62,6 +62,13 @@
   padding-bottom: 8px;
 }
 
+/* Detail metadata scrolls below the pinned player. Keep its popovers, including
+   the subtitle language picker, in that same lower stacking layer. */
+#assetDetail.video-detail-mode.detail-video-pinned .detail-video-meta {
+  position: relative;
+  z-index: 1;
+}
+
 /* In pinned mode keep only the pure video display visible at top. */
 #assetDetail.video-detail-mode.detail-video-pinned .detail-video-fixed > h4,
 #assetDetail.video-detail-mode.detail-video-pinned .detail-video-fixed .viewer-extra {
