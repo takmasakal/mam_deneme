@@ -2220,42 +2220,66 @@ function buildGeneratedSubtitleVtt(assetTitle, durationSeconds) {
   return `${lines.join('\n')}\n`;
 }
 
+async function mutateAssetDcMetadataAtomically(assetId, mutate) {
+  const client = await pool.connect();
+  let transactionOpen = false;
+  try {
+    await client.query('BEGIN');
+    transactionOpen = true;
+    const currentResult = await client.query('SELECT * FROM assets WHERE id = $1 FOR UPDATE', [assetId]);
+    const currentRow = currentResult.rows?.[0];
+    if (!currentRow) {
+      await client.query('COMMIT');
+      transactionOpen = false;
+      return null;
+    }
+    const existingDc = currentRow.dc_metadata && typeof currentRow.dc_metadata === 'object' ? currentRow.dc_metadata : {};
+    const nextDc = mutate(existingDc, currentRow);
+    const updatedResult = await client.query(
+      `UPDATE assets SET dc_metadata = $2::jsonb, updated_at = $3 WHERE id = $1 RETURNING *`,
+      [assetId, JSON.stringify(nextDc || existingDc), new Date().toISOString()]
+    );
+    await client.query('COMMIT');
+    transactionOpen = false;
+    return updatedResult.rows?.[0] || currentRow;
+  } catch (error) {
+    if (transactionOpen) await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function saveAssetSubtitleMetadata(assetId, row, subtitleUrl, subtitleLang, subtitleLabel, sourceVersionId = '') {
-  const now = new Date().toISOString();
-  const existingDc = row.dc_metadata && typeof row.dc_metadata === 'object' ? row.dc_metadata : {};
-  const items = sanitizeSubtitleItems(existingDc.subtitleItems);
+  const url = String(subtitleUrl || '').trim();
+  const lang = normalizeSubtitleLang(subtitleLang);
+  const label = String(subtitleLabel || '').trim() || 'subtitle';
   const nextItem = {
     id: nanoid(),
-    subtitleUrl: String(subtitleUrl || '').trim(),
-    subtitleLang: normalizeSubtitleLang(subtitleLang),
-    subtitleLabel: String(subtitleLabel || '').trim() || 'subtitle',
+    subtitleUrl: url,
+    subtitleLang: lang,
+    subtitleLabel: label,
     sourceVersionId: String(sourceVersionId || '').trim(),
-    createdAt: now
+    createdAt: new Date().toISOString()
   };
-  items.push(nextItem);
-  const subtitleActiveByLang = setActiveSubtitleForLanguage(
-    resolveSubtitleActiveByLang(existingDc, items),
-    nextItem
-  );
-  const dcMetadata = {
-    ...existingDc,
-    subtitleUrl: String(subtitleUrl || '').trim(),
-    subtitleLang: normalizeSubtitleLang(subtitleLang),
-    subtitleLabel: String(subtitleLabel || '').trim(),
-    subtitleItems: items,
-    subtitleActiveByLang
-  };
-  const result = await pool.query(
-    `
-      UPDATE assets
-      SET dc_metadata = $2::jsonb,
-          updated_at = $3
-      WHERE id = $1
-      RETURNING *
-    `,
-    [assetId, JSON.stringify(dcMetadata), now]
-  );
-  const updatedRow = result.rows[0];
+  const updatedRow = await mutateAssetDcMetadataAtomically(assetId, (existingDc) => {
+    const items = sanitizeSubtitleItems(existingDc.subtitleItems);
+    const storedItem = items.find((item) => String(item.subtitleUrl || '').trim() === url) || nextItem;
+    if (!items.some((item) => String(item.subtitleUrl || '').trim() === url)) items.push(storedItem);
+    const subtitleActiveByLang = setActiveSubtitleForLanguage(
+      resolveSubtitleActiveByLang(existingDc, items),
+      storedItem
+    );
+    return {
+      ...existingDc,
+      subtitleUrl: url,
+      subtitleLang: lang,
+      subtitleLabel: label,
+      subtitleItems: items,
+      subtitleActiveByLang
+    };
+  });
+  if (!updatedRow) throw new Error('Asset not found while saving subtitle metadata');
   try {
     await syncSubtitleCueIndexForAssetRow(updatedRow);
   } catch (error) {
@@ -2581,49 +2605,43 @@ function mapSubtitleJobFromDbRow(row) {
 }
 
 async function saveAssetPhotoOcrMetadata(assetId, row, job) {
-  const existingDc = row.dc_metadata && typeof row.dc_metadata === 'object' ? row.dc_metadata : {};
-  const items = sanitizePhotoOcrItems(existingDc.photoOcrItems);
+  let latest = null;
   const label = normalizeRequestedOcrLabel(job.ocrLabel, 'photo-ocr') || 'photo-ocr.txt';
-  const item = {
-    id: nanoid(),
-    ocrUrl: job.resultUrl,
-    sourceVersionId: String(job.sourceVersionId || '').trim(),
-    sourceType: String(job.sourceType || '').trim().toLowerCase(),
-    sourceFileName: String(job.sourceFileName || '').trim(),
-    ocrLabel: label,
-    ocrEngine: normalizeOcrEngine(job.ocrEngine || 'paddle'),
-    ocrLang: String(job.ocrLang || '').trim(),
-    lineCount: Math.max(0, Number(job.lineCount) || 0),
-    segmentCount: Math.max(0, Number(job.segmentCount) || 0),
-    createdAt: new Date().toISOString()
-  };
-  items.push(item);
-  const latest = items[items.length - 1];
-  const nextDc = {
-    ...existingDc,
-    photoOcrUrl: latest.ocrUrl,
-    photoOcrLabel: latest.ocrLabel,
-    photoOcrEngine: latest.ocrEngine,
-    photoOcrLineCount: latest.lineCount,
-    photoOcrSegmentCount: latest.segmentCount,
-    photoOcrItems: items
-  };
   const now = new Date().toISOString();
-  const result = await pool.query(
-    `
-      UPDATE assets
-      SET dc_metadata = $2::jsonb,
-          updated_at = $3
-      WHERE id = $1
-      RETURNING *
-    `,
-    [assetId, JSON.stringify(nextDc), now]
-  );
-  const updatedRow = result.rows[0];
+  const resultUrl = String(job.resultUrl || '').trim();
+  const updatedRow = await mutateAssetDcMetadataAtomically(assetId, (existingDc) => {
+    const items = sanitizePhotoOcrItems(existingDc.photoOcrItems);
+    latest = items.find((item) => String(item.ocrUrl || '').trim() === resultUrl) || null;
+    if (latest) return existingDc;
+    latest = {
+      id: nanoid(),
+      ocrUrl: resultUrl,
+      sourceVersionId: String(job.sourceVersionId || '').trim(),
+      sourceType: String(job.sourceType || '').trim().toLowerCase(),
+      sourceFileName: String(job.sourceFileName || '').trim(),
+      ocrLabel: label,
+      ocrEngine: normalizeOcrEngine(job.ocrEngine || 'paddle'),
+      ocrLang: String(job.ocrLang || '').trim(),
+      lineCount: Math.max(0, Number(job.lineCount) || 0),
+      segmentCount: Math.max(0, Number(job.segmentCount) || 0),
+      createdAt: now
+    };
+    items.push(latest);
+    return {
+      ...existingDc,
+      photoOcrUrl: latest.ocrUrl,
+      photoOcrLabel: latest.ocrLabel,
+      photoOcrEngine: latest.ocrEngine,
+      photoOcrLineCount: latest.lineCount,
+      photoOcrSegmentCount: latest.segmentCount,
+      photoOcrItems: items
+    };
+  });
+  if (!updatedRow) throw new Error('Asset not found while saving photo OCR metadata');
   try {
     await syncOcrSegmentIndexForAsset(assetId, latest.ocrUrl, { sourceEngine: latest.ocrEngine, lang: latest.ocrLang });
   } catch (_error) {}
-  return { row: updatedRow || row, item };
+  return { row: updatedRow, item: latest };
 }
 
 function persistLiveMediaJobProgress(job, jobType, progress, progressPhase) {
@@ -2722,55 +2740,44 @@ async function pumpMediaJobQueue(jobType) {
 
 async function saveAssetVideoOcrMetadata(assetId, row, job) {
   const now = new Date().toISOString();
-  const existingDc = row.dc_metadata && typeof row.dc_metadata === 'object' ? row.dc_metadata : {};
-  const items = sanitizeVideoOcrItems(existingDc.videoOcrItems);
   const resultUrl = String(job.resultUrl || '').trim();
-  const existingItem = items.find((item) => String(item.ocrUrl || '').trim() === resultUrl);
-  if (existingItem) {
-    return { row, item: existingItem };
-  }
-  const nextVersion = items.length + 1;
-  const requestedLabel = normalizeRequestedOcrLabel(
-    job.ocrLabel,
-    buildOcrDisplayLabel({
-      assetTitle: String(row?.title || ''),
-      fileName: String(row?.file_name || ''),
-      createdAt: now,
-      engine: normalizeOcrEngine(job.ocrEngine || job.requestedEngine || 'paddle'),
-      version: nextVersion
-    })
-  );
-  items.push({
-    id: nanoid(),
-    ocrUrl: resultUrl,
-    sourceVersionId: String(job.sourceVersionId || '').trim(),
-    ocrLabel: requestedLabel,
-    ocrEngine: normalizeOcrEngine(job.ocrEngine || job.requestedEngine || 'paddle'),
-    lineCount: Math.max(0, Number(job.lineCount) || 0),
-    segmentCount: Math.max(0, Number(job.segmentCount) || 0),
-    createdAt: now
+  let latest = null;
+  const updatedRow = await mutateAssetDcMetadataAtomically(assetId, (existingDc, currentRow) => {
+    const items = sanitizeVideoOcrItems(existingDc.videoOcrItems);
+    latest = items.find((item) => String(item.ocrUrl || '').trim() === resultUrl) || null;
+    if (latest) return existingDc;
+    const requestedLabel = normalizeRequestedOcrLabel(
+      job.ocrLabel,
+      buildOcrDisplayLabel({
+        assetTitle: String(currentRow?.title || row?.title || ''),
+        fileName: String(currentRow?.file_name || row?.file_name || ''),
+        createdAt: now,
+        engine: normalizeOcrEngine(job.ocrEngine || job.requestedEngine || 'paddle'),
+        version: items.length + 1
+      })
+    );
+    latest = {
+      id: nanoid(),
+      ocrUrl: resultUrl,
+      sourceVersionId: String(job.sourceVersionId || '').trim(),
+      ocrLabel: requestedLabel,
+      ocrEngine: normalizeOcrEngine(job.ocrEngine || job.requestedEngine || 'paddle'),
+      lineCount: Math.max(0, Number(job.lineCount) || 0),
+      segmentCount: Math.max(0, Number(job.segmentCount) || 0),
+      createdAt: now
+    };
+    items.push(latest);
+    return {
+      ...existingDc,
+      videoOcrUrl: latest.ocrUrl,
+      videoOcrLabel: latest.ocrLabel,
+      videoOcrEngine: latest.ocrEngine,
+      videoOcrLineCount: latest.lineCount,
+      videoOcrSegmentCount: latest.segmentCount,
+      videoOcrItems: items
+    };
   });
-  const latest = items[items.length - 1];
-  const dcMetadata = {
-    ...existingDc,
-    videoOcrUrl: latest.ocrUrl,
-    videoOcrLabel: latest.ocrLabel,
-    videoOcrEngine: latest.ocrEngine,
-    videoOcrLineCount: latest.lineCount,
-    videoOcrSegmentCount: latest.segmentCount,
-    videoOcrItems: items
-  };
-  const result = await pool.query(
-    `
-      UPDATE assets
-      SET dc_metadata = $2::jsonb,
-          updated_at = $3
-      WHERE id = $1
-      RETURNING *
-    `,
-    [assetId, JSON.stringify(dcMetadata), now]
-  );
-  const updatedRow = result.rows[0];
+  if (!updatedRow) throw new Error('Asset not found while saving video OCR metadata');
   try {
     await syncOcrSegmentIndexForAsset(assetId, latest.ocrUrl, {
       sourceEngine: latest.ocrEngine,

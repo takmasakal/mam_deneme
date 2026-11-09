@@ -396,67 +396,83 @@ function createSubtitleIndexService(deps = {}) {
   async function syncSubtitleCueIndexForAssetRow(row) {
     const assetId = String(row?.id || '').trim();
     if (!assetId) return 0;
-    const subtitleItems = getSubtitleItemsForAssetRow(row);
-    if (!subtitleItems.length) {
-      await pool.query('DELETE FROM subtitle_tracks WHERE asset_id = $1', [assetId]);
-      return 0;
-    }
-    const now = new Date().toISOString();
-    let indexedCount = 0;
-    let seq = 1;
+    const client = await pool.connect();
+    let transactionOpen = false;
+    try {
+      await client.query('BEGIN');
+      transactionOpen = true;
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`subtitle-index:${assetId}`]);
+      const currentResult = await client.query('SELECT id, dc_metadata, created_at FROM assets WHERE id = $1', [assetId]);
+      const latestRow = currentResult.rows?.[0];
+      const subtitleItems = latestRow ? getSubtitleItemsForAssetRow(latestRow) : [];
+      await client.query('DELETE FROM subtitle_tracks WHERE asset_id = $1', [assetId]);
+      if (!subtitleItems.length) {
+        await client.query('COMMIT');
+        transactionOpen = false;
+        return 0;
+      }
+      const now = new Date().toISOString();
+      let indexedCount = 0;
+      let seq = 1;
 
-    await pool.query('DELETE FROM subtitle_tracks WHERE asset_id = $1', [assetId]);
-
-    for (const item of subtitleItems) {
-      const subtitlePath = publicUploadUrlToAbsolutePath(item.subtitleUrl);
-      if (!subtitlePath || !fs.existsSync(subtitlePath)) continue;
-      const raw = fs.readFileSync(subtitlePath, 'utf8');
-      const cues = parseSubtitleCues(raw);
-      const trackId = subtitleTrackId(assetId, item.subtitleUrl);
-      const lang = normalizeSubtitleLang(item.subtitleLang);
-      await pool.query(
-        `
-          INSERT INTO subtitle_tracks (id, asset_id, subtitle_url, lang, source_engine, created_at, updated_at)
-          VALUES ($1, $2, $3, $4, $5, $6, $6)
-          ON CONFLICT (asset_id, subtitle_url) DO UPDATE
-          SET lang = EXCLUDED.lang,
-              source_engine = EXCLUDED.source_engine,
-              updated_at = EXCLUDED.updated_at
-        `,
-        [trackId, assetId, item.subtitleUrl, lang, 'whisper', now]
-      );
-      if (!cues.length) continue;
-      const seqValues = cues.map((_cue, idx) => seq + idx);
-      await pool.query(
-        `
-          INSERT INTO asset_subtitle_cues (
-            asset_id, subtitle_track_id, subtitle_url, seq, start_sec, end_sec,
-            cue_text, norm_text, confidence, source_engine, lang, created_at
-          )
-          SELECT $1, $2, $3, cue.seq, cue.start_sec, cue.end_sec,
-                 cue.cue_text, cue.norm_text, 1, $9, $10, $11
-          FROM UNNEST(
-            $4::int[], $5::float8[], $6::float8[], $7::text[], $8::text[]
-          ) AS cue(seq, start_sec, end_sec, cue_text, norm_text)
-        `,
-        [
-          assetId,
-          trackId,
-          item.subtitleUrl,
-          seqValues,
-          cues.map((cue) => cue.startSec),
-          cues.map((cue) => cue.endSec),
-          cues.map((cue) => cue.cueText),
-          cues.map((cue) => normalizeSubtitleSearchText(cue.cueText)),
-          'whisper',
-          lang,
-          now
-        ]
-      );
-      seq += cues.length;
-      indexedCount += cues.length;
+      for (const item of subtitleItems) {
+        const subtitlePath = publicUploadUrlToAbsolutePath(item.subtitleUrl);
+        if (!subtitlePath || !fs.existsSync(subtitlePath)) continue;
+        const raw = fs.readFileSync(subtitlePath, 'utf8');
+        const cues = parseSubtitleCues(raw);
+        const trackId = subtitleTrackId(assetId, item.subtitleUrl);
+        const lang = normalizeSubtitleLang(item.subtitleLang);
+        await client.query(
+          `
+            INSERT INTO subtitle_tracks (id, asset_id, subtitle_url, lang, source_engine, created_at, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $6)
+            ON CONFLICT (asset_id, subtitle_url) DO UPDATE
+            SET lang = EXCLUDED.lang,
+                source_engine = EXCLUDED.source_engine,
+                updated_at = EXCLUDED.updated_at
+          `,
+          [trackId, assetId, item.subtitleUrl, lang, 'whisper', now]
+        );
+        if (!cues.length) continue;
+        const seqValues = cues.map((_cue, idx) => seq + idx);
+        await client.query(
+          `
+            INSERT INTO asset_subtitle_cues (
+              asset_id, subtitle_track_id, subtitle_url, seq, start_sec, end_sec,
+              cue_text, norm_text, confidence, source_engine, lang, created_at
+            )
+            SELECT $1, $2, $3, cue.seq, cue.start_sec, cue.end_sec,
+                   cue.cue_text, cue.norm_text, 1, $9, $10, $11
+            FROM UNNEST(
+              $4::int[], $5::float8[], $6::float8[], $7::text[], $8::text[]
+            ) AS cue(seq, start_sec, end_sec, cue_text, norm_text)
+          `,
+          [
+            assetId,
+            trackId,
+            item.subtitleUrl,
+            seqValues,
+            cues.map((cue) => cue.startSec),
+            cues.map((cue) => cue.endSec),
+            cues.map((cue) => cue.cueText),
+            cues.map((cue) => normalizeSubtitleSearchText(cue.cueText)),
+            'whisper',
+            lang,
+            now
+          ]
+        );
+        seq += cues.length;
+        indexedCount += cues.length;
+      }
+      await client.query('COMMIT');
+      transactionOpen = false;
+      return indexedCount;
+    } catch (error) {
+      if (transactionOpen) await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
     }
-    return indexedCount;
   }
 
   async function ensureSubtitleCueIndexForAssetRow(row) {
