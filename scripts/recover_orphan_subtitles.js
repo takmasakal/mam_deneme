@@ -46,10 +46,11 @@ function findSubtitleFiles(root, assetId) {
         else {
           for (const file of fs.readdirSync(fullPath, { withFileTypes: true })) {
             if (!file.isFile() || !file.name.toLowerCase().endsWith('.vtt')) continue;
-            const autoMatch = file.name.match(/-auto-(.+)\.vtt$/i);
-            const translatedMatch = file.name.match(/-(.+)-translated-tr\.vtt$/i);
-            const embeddedAssetId = autoMatch?.[1] || translatedMatch?.[1] || '';
-            if (embeddedAssetId !== assetId) continue;
+            const autoSuffix = `-auto-${assetId}.vtt`;
+            const translatedSuffix = `-${assetId}-translated-tr.vtt`;
+            const autoMatch = file.name.toLowerCase().endsWith(autoSuffix.toLowerCase());
+            const translatedMatch = file.name.toLowerCase().endsWith(translatedSuffix.toLowerCase());
+            if (!autoMatch && !translatedMatch) continue;
             const stat = fs.statSync(path.join(fullPath, file.name));
             if (!stat.size) continue;
             const relative = path.relative(root, path.join(fullPath, file.name)).split(path.sep).join('/');
