@@ -81,7 +81,7 @@
     function jobPhaseLabel(phase) {
       const normalized = String(phase || '').trim().toLowerCase();
       const known = new Set([
-        'queued', 'preparing', 'file_received', 'generating_proxy', 'generating_thumbnail', 'generating_preview', 'reading_technical_info', 'saving_asset', 'processing', 'cancelling', 'preparing_image', 'recognizing_image', 'preparing_audio', 'model_loading', 'transcribing', 'aligning',
+        'queued', 'preparing', 'preparing_file', 'uploading_file', 'file_received', 'generating_proxy', 'generating_thumbnail', 'generating_preview', 'reading_technical_info', 'saving_asset', 'processing', 'cancelling', 'preparing_image', 'recognizing_image', 'preparing_audio', 'model_loading', 'transcribing', 'aligning',
         'writing_subtitles', 'sampling_frames', 'model_ready', 'recognizing_frames', 'saving',
         'loading_asset', 'summarizing_document', 'generating_metadata', 'saving_metadata',
         'completed', 'failed', 'cancelled', 'interrupted'

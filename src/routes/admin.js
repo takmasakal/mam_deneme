@@ -4702,11 +4702,39 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
     const assetId = String(req.body?.assetId || '').trim();
     const mode = String(req.body?.mode || '').trim().toLowerCase();
     if (!assetName && !assetId) return res.status(400).json({ error: 'assetName or assetId is required' });
-    if (!['thumbnail', 'image_thumbnail', 'image_preview', 'document_thumbnail', 'preview', 'proxy', 'replace_asset', 'replace_pdf', 'delete_asset'].includes(mode)) {
-      return res.status(400).json({ error: 'mode must be one of: thumbnail, image_thumbnail, image_preview, document_thumbnail, preview, proxy, replace_asset, replace_pdf, delete_asset' });
+    if (!['thumbnail', 'image_thumbnail', 'image_preview', 'document_thumbnail', 'preview', 'proxy', 'replace_asset', 'replace_asset_progress', 'replace_pdf', 'delete_asset'].includes(mode)) {
+      return res.status(400).json({ error: 'mode must be one of: thumbnail, image_thumbnail, image_preview, document_thumbnail, preview, proxy, replace_asset, replace_asset_progress, replace_pdf, delete_asset' });
     }
-    if (!proxyAdminHasFullAccess(gate) && ['replace_asset', 'replace_pdf', 'delete_asset'].includes(mode)) {
+    if (!proxyAdminHasFullAccess(gate) && ['replace_asset', 'replace_asset_progress', 'replace_pdf', 'delete_asset'].includes(mode)) {
       return res.status(403).json({ error: 'Full admin permission is required for this action' });
+    }
+
+    if (mode === 'replace_asset_progress') {
+      if (!assetId) return res.status(400).json({ error: 'assetId is required' });
+      const operationId = String(req.body?.operationId || '').trim();
+      if (!operationId) return res.status(400).json({ error: 'operationId is required' });
+      const assetResult = await pool.query('SELECT * FROM assets WHERE id = $1 LIMIT 1', [assetId]);
+      const asset = assetResult.rows?.[0];
+      if (!asset || !canProxyAdminAccessAsset(asset, gate)) return res.status(404).json({ error: 'Asset not found' });
+      const requestedStatus = String(req.body?.status || 'running').trim().toLowerCase();
+      const status = requestedStatus === 'failed' ? 'failed' : 'running';
+      const details = {
+        operationId,
+        assetId,
+        startedAt: String(req.body?.startedAt || new Date().toISOString()),
+        fileName: String(req.body?.fileName || '').trim(),
+        status,
+        progress: Math.max(0, Math.min(100, Number(req.body?.progress) || 0)),
+        progressPhase: String(req.body?.progressPhase || (status === 'failed' ? 'failed' : 'preparing_file')),
+        ...(status === 'failed' ? { error: String(req.body?.error || 'Replacement request failed').slice(0, 500) } : {})
+      };
+      await recordAuditEvent?.(req, {
+        action: status === 'failed' ? 'asset.file_replace.failed' : 'asset.file_replace.processing',
+        targetType: 'asset', targetId: assetId,
+        targetTitle: String(asset.title || asset.file_name || assetId),
+        details
+      });
+      return res.json({ ok: true, operationId });
     }
 
     const match = assetId
@@ -4937,51 +4965,61 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
         thumbnailUrl: resolveStoredUrl(row.thumbnail_url, 'thumbnails')
       };
     } else if (mode === 'replace_asset' || mode === 'replace_pdf') {
+      const operationId = String(req.body?.operationId || '').trim() || nanoid();
+      const actor = String(req.userPermissions?.displayName || req.userPermissions?.username || 'admin').trim() || 'admin';
+      const nowIso = new Date().toISOString();
+      const inputFileName = String(req.body?.fileName || row.file_name || `${row.id}.bin`).trim();
+      const safeFileName = sanitizeFileName(inputFileName || row.file_name || `${row.id}.bin`);
+      replacementOperation = { operationId, assetId: String(row.id), startedAt: String(req.body?.startedAt || nowIso), actor, fileName: safeFileName, sourceReplaced: false };
+      const recordReplacementProgress = async (status, progress, progressPhase, extra = {}) => recordAuditEvent?.(req, {
+        action: status === 'failed' ? 'asset.file_replace.failed' : status === 'completed' ? 'asset.file_replaced' : 'asset.file_replace.processing',
+        targetType: 'asset', targetId: row.id, targetTitle: String(row.title || row.file_name || row.id),
+        details: { ...replacementOperation, status, progress, progressPhase, ...extra }
+      });
+      await recordReplacementProgress('running', 10, 'file_received');
       const rawBase64 = String(req.body?.fileBase64 || req.body?.pdfBase64 || '').trim();
-      if (!rawBase64) return res.status(400).json({ error: 'fileBase64 is required for replace_asset' });
+      if (!rawBase64) {
+        const error = 'fileBase64 is required for replace_asset';
+        await recordReplacementProgress('failed', 0, 'failed', { error });
+        return res.status(400).json({ error });
+      }
       const sanitizedBase64 = rawBase64.replace(/^data:[^;]+;base64,/i, '');
       let fileBuffer = null;
       try {
         fileBuffer = Buffer.from(sanitizedBase64, 'base64');
       } catch (_error) {
+        await recordReplacementProgress('failed', 0, 'failed', { error: 'Invalid fileBase64 payload' });
         return res.status(400).json({ error: 'Invalid fileBase64 payload' });
       }
       if (!fileBuffer || fileBuffer.length < 16) {
+        await recordReplacementProgress('failed', 0, 'failed', { error: 'Decoded file content is empty or too small' });
         return res.status(400).json({ error: 'Decoded file content is empty' });
       }
       const fileHash = computeBufferSha256(fileBuffer);
 
-      const inputFileName = String(req.body?.fileName || row.file_name || `${row.id}.bin`).trim();
-      const safeFileName = sanitizeFileName(inputFileName || row.file_name || `${row.id}.bin`);
       const nextMimeType = String(req.body?.mimeType || '').trim().toLowerCase() || inferMimeTypeFromFileName(safeFileName) || 'application/octet-stream';
       const currentFamily = getAssetFamily({ mimeType: row.mime_type, fileName: row.file_name, declaredType: row.type });
       const newFamily = getAssetFamily({ mimeType: nextMimeType, fileName: safeFileName, declaredType: inferAssetType('', nextMimeType) });
       if (currentFamily === 'unknown' || newFamily === 'unknown' || currentFamily !== newFamily) {
+        const error = 'New file type must match existing asset type';
+        await recordReplacementProgress('failed', 0, 'failed', { error, currentFamily, newFamily });
         return res.status(400).json({
-          error: 'New file type must match existing asset type',
+          error,
           currentFamily,
           newFamily
         });
       }
       const generateThumbnail = Boolean(req.body?.generateThumbnail);
       const generatePreview = Boolean(req.body?.generatePreview);
-      const nowIso = new Date().toISOString();
-      const actor = String(req.userPermissions?.displayName || req.userPermissions?.username || 'admin').trim() || 'admin';
-      replacementOperation = {
-        operationId: nanoid(), assetId: String(row.id), startedAt: nowIso, actor, fileName: safeFileName
-      };
-      await recordAuditEvent?.(req, {
-        action: 'asset.file_replace.processing', targetType: 'asset', targetId: row.id,
-        targetTitle: String(row.title || row.file_name || row.id),
-        details: { ...replacementOperation, status: 'running', progress: 5, progressPhase: 'processing' }
-      });
       const currentPath = resolveAssetInputPath(row);
       const currentHash = currentPath ? await hashFileSha256(currentPath) : '';
       if (!(fileHash && currentHash && fileHash === currentHash)) {
         const duplicateAsset = await findDuplicateAssetByHash(fileHash, { excludeAssetId: row.id });
         if (duplicateAsset) {
+          const error = 'An identical asset file already exists';
+          await recordReplacementProgress('failed', 0, 'failed', { error });
           return res.status(409).json({
-            error: 'An identical asset file already exists',
+            error,
             code: 'duplicate_asset_content',
             existingAsset: buildDuplicateAssetPayload(duplicateAsset)
           });
@@ -4994,6 +5032,7 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
         const absPath = path.join(storage.absoluteDir, storedName);
         const relativePath = path.join(storage.relativeDir, storedName);
         const mediaUrl = `/uploads/${relativePath.replace(/\\/g, '/')}`;
+        await recordReplacementProgress('running', 30, 'saving_asset');
         fs.writeFileSync(absPath, fileBuffer);
 
         const versionCount = await pool.query('SELECT COUNT(*)::int AS c FROM asset_versions WHERE asset_id = $1', [row.id]);
@@ -5045,9 +5084,12 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
         ).then((result) => {
           row = result.rows[0] || row;
         });
+        replacementOperation.sourceReplaced = true;
+        await recordReplacementProgress('running', 55, generateThumbnail ? 'generating_thumbnail' : generatePreview ? 'generating_preview' : 'saving_asset');
       }
       let previewChars = 0;
       if (generateThumbnail) {
+        await recordReplacementProgress('running', 65, 'generating_thumbnail');
         if (isVideoCandidate({ mimeType: row.mime_type, fileName: row.file_name, declaredType: row.type })) {
           const inputPath = resolveAssetInputPath(row);
           if (inputPath && fs.existsSync(inputPath)) {
@@ -5072,12 +5114,14 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
         }
       }
       if (generatePreview && isDocumentCandidate({ mimeType: row.mime_type, fileName: row.file_name, declaredType: row.type })) {
+        await recordReplacementProgress('running', 85, 'generating_preview');
         const inputPath = resolveAssetInputPath(row);
         if (inputPath && fs.existsSync(inputPath)) {
           const preview = await extractPreviewContentFromFile(row, inputPath);
           previewChars = Math.max(0, String(preview.html || preview.text || '').length);
         }
       } else if (generatePreview && isImageAssetRow(row)) {
+        await recordReplacementProgress('running', 85, 'generating_preview');
         const result = await ensureImagePreviewAndThumbnailForRow(row);
         row = result.row;
       }

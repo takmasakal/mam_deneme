@@ -22,7 +22,7 @@
       health_job_status_running: 'Running', health_job_status_queued: 'Queued', health_job_status_completed: 'Completed', health_job_proxy_generated: 'Proxy generated',
     health_job_status_failed: 'Failed', health_job_status_cancelled: 'Cancelled', health_job_cancel: 'Cancel',
     health_job_cancel_confirm: 'Cancel this processing job?', health_job_cancel_failed: 'Job cancellation failed',
-    health_job_phase_queued: 'Queued', health_job_phase_preparing: 'Preparing', health_job_phase_file_received: 'File received', health_job_phase_generating_proxy: 'Generating proxy', health_job_phase_generating_thumbnail: 'Generating thumbnail', health_job_phase_generating_preview: 'Generating preview', health_job_phase_reading_technical_info: 'Reading technical information', health_job_phase_saving_asset: 'Saving asset', health_job_phase_processing: 'Processing', health_job_phase_cancelling: 'Cancelling', health_job_phase_preparing_image: 'Preparing image', health_job_phase_recognizing_image: 'Recognizing image', health_job_phase_preparing_audio: 'Preparing audio',
+    health_job_phase_queued: 'Queued', health_job_phase_preparing: 'Preparing', health_job_phase_preparing_file: 'Preparing file', health_job_phase_uploading_file: 'Uploading file', health_job_phase_file_received: 'File received', health_job_phase_generating_proxy: 'Generating proxy', health_job_phase_generating_thumbnail: 'Generating thumbnail', health_job_phase_generating_preview: 'Generating preview', health_job_phase_reading_technical_info: 'Reading technical information', health_job_phase_saving_asset: 'Saving asset', health_job_phase_processing: 'Processing', health_job_phase_cancelling: 'Cancelling', health_job_phase_preparing_image: 'Preparing image', health_job_phase_recognizing_image: 'Recognizing image', health_job_phase_preparing_audio: 'Preparing audio',
     health_job_phase_model_loading: 'Loading model', health_job_phase_transcribing: 'Transcribing', health_job_phase_aligning: 'Aligning',
     health_job_phase_writing_subtitles: 'Writing subtitles', health_job_phase_sampling_frames: 'Sampling frames',
     health_job_phase_model_ready: 'Model ready', health_job_phase_recognizing_frames: 'Recognizing frames', health_job_phase_saving: 'Saving',
@@ -145,7 +145,7 @@
       health_job_status_running: 'Çalışıyor', health_job_status_queued: 'Kuyrukta', health_job_status_completed: 'Tamamlandı', health_job_proxy_generated: 'Proxy üretildi',
       health_job_status_failed: 'Başarısız', health_job_status_cancelled: 'İptal edildi', health_job_cancel: 'İptal',
       health_job_cancel_confirm: 'Bu işleme görevi iptal edilsin mi?', health_job_cancel_failed: 'Görev iptal edilemedi',
-      health_job_phase_queued: 'Kuyrukta', health_job_phase_preparing: 'Hazırlanıyor', health_job_phase_file_received: 'Dosya alındı', health_job_phase_generating_proxy: 'Proxy üretiliyor', health_job_phase_generating_thumbnail: 'Küçük resim üretiliyor', health_job_phase_generating_preview: 'Önizleme üretiliyor', health_job_phase_reading_technical_info: 'Teknik bilgiler okunuyor', health_job_phase_saving_asset: 'Varlık kaydediliyor', health_job_phase_processing: 'İşleniyor', health_job_phase_cancelling: 'İptal ediliyor', health_job_phase_preparing_image: 'Görsel hazırlanıyor', health_job_phase_recognizing_image: 'Görsel tanınıyor', health_job_phase_preparing_audio: 'Ses hazırlanıyor',
+      health_job_phase_queued: 'Kuyrukta', health_job_phase_preparing: 'Hazırlanıyor', health_job_phase_preparing_file: 'Dosya hazırlanıyor', health_job_phase_uploading_file: 'Dosya yükleniyor', health_job_phase_file_received: 'Dosya alındı', health_job_phase_generating_proxy: 'Proxy üretiliyor', health_job_phase_generating_thumbnail: 'Küçük resim üretiliyor', health_job_phase_generating_preview: 'Önizleme üretiliyor', health_job_phase_reading_technical_info: 'Teknik bilgiler okunuyor', health_job_phase_saving_asset: 'Varlık kaydediliyor', health_job_phase_processing: 'İşleniyor', health_job_phase_cancelling: 'İptal ediliyor', health_job_phase_preparing_image: 'Görsel hazırlanıyor', health_job_phase_recognizing_image: 'Görsel tanınıyor', health_job_phase_preparing_audio: 'Ses hazırlanıyor',
       health_job_phase_model_loading: 'Model yükleniyor', health_job_phase_transcribing: 'Metne çevriliyor', health_job_phase_aligning: 'Hizalanıyor',
       health_job_phase_writing_subtitles: 'Altyazı yazılıyor', health_job_phase_sampling_frames: 'Kareler örnekleniyor',
       health_job_phase_model_ready: 'Model hazır', health_job_phase_recognizing_frames: 'Kareler tanınıyor', health_job_phase_saving: 'Kaydediliyor',
@@ -1509,8 +1509,9 @@
     const name = assetInput.value.trim();
     const mode = byId('v2ProxyAction').value;
     const status = byId('v2ProxyStatus');
-    if (!name) return;
+    if (!name) { status.textContent = localizedSettingsNotice('Enter an asset name and select a matching result.', 'Varlık adını yazıp eşleşen sonucu listeden seçin.'); status.classList.add('is-error'); return; }
     const payload = { assetName:name, assetId:assetInput.dataset.assetId || undefined, mode, timecode:byId('v2ProxyTimecode').value.trim() };
+    let reportReplacementProgress = null;
     if (mode === 'replace_asset') {
       const file = byId('v2ReplaceFile').files?.[0];
       if (!canUseFullAdmin()) { status.textContent = localizedSettingsNotice('Full admin permission is required.', 'Bu işlem için tam yönetici yetkisi gerekir.'); status.classList.add('is-error'); return; }
@@ -1520,11 +1521,24 @@
       event.currentTarget.disabled = true;
       status.classList.remove('is-success', 'is-error');
       status.textContent = localizedSettingsNotice('Replacement process started. Preparing the file…', 'Dosya değiştirme işlemi başladı. Dosya hazırlanıyor…');
+      const operationId = global.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const startedAt = new Date().toISOString();
+      reportReplacementProgress = (details) => api('/api/admin/proxy-tools/run', { method:'POST', body:JSON.stringify({
+        assetId: payload.assetId, assetName: name, mode:'replace_asset_progress', operationId, startedAt, fileName:file.name, ...details
+      }) });
       try {
+        await reportReplacementProgress({ status:'running', progress:2, progressPhase:'preparing_file' });
         payload.fileName = file.name;
         payload.mimeType = file.type;
         payload.fileBase64 = await v2FileToBase64(file);
-      } catch (error) { status.textContent = error.message; status.classList.add('is-error'); event.currentTarget.disabled = false; return; }
+        payload.operationId = operationId;
+        payload.startedAt = startedAt;
+        await reportReplacementProgress({ status:'running', progress:10, progressPhase:'uploading_file' });
+      } catch (error) {
+        try { await reportReplacementProgress({ status:'failed', progress:0, progressPhase:'failed', error:error.message }); } catch (_reportError) {}
+        status.textContent = `${localizedSettingsNotice('File replacement failed: ', 'Dosya değiştirme başarısız: ')}${error.message}`;
+        status.classList.add('is-error'); event.currentTarget.disabled = false; return;
+      }
       payload.generateThumbnail = byId('v2ReplaceGenerateThumbnail').checked;
       payload.generatePreview = byId('v2ReplaceGeneratePreview').checked;
       status.textContent = localizedSettingsNotice('Replacement is running…', 'Dosya değiştirme işlemi sürüyor…');
@@ -1538,8 +1552,17 @@
       const message = mode === 'replace_asset' ? t('proxy_replace_complete') : localizedSettingsNotice('Action completed', 'İşlem tamamlandı');
       status.textContent = `${message}: ${result.assetTitle || result.assetId}`;
       status.classList.add('is-success');
-      if (mode === 'replace_asset') byId('v2ReplaceFile').value = '';
-    } catch (error) { status.textContent = error.message; status.classList.add('is-error'); }
+      if (mode === 'replace_asset') {
+        byId('v2ReplaceFile').value = '';
+        healthModule.refresh({ force:true, forceServer:true }).catch(() => {});
+      }
+    } catch (error) {
+      if (reportReplacementProgress) {
+        try { await reportReplacementProgress({ status:'failed', progress:0, progressPhase:'failed', error:error.message }); } catch (_reportError) {}
+        status.textContent = `${localizedSettingsNotice('File replacement failed: ', 'Dosya değiştirme başarısız: ')}${error.message}`;
+      } else status.textContent = error.message;
+      status.classList.add('is-error');
+    }
     finally { event.currentTarget.disabled = false; }
   });
   byId('v2RefreshIdentity').addEventListener('click', () => Promise.all([loadV2Identity(), loadV2GroupAdmins()]).catch((error) => settingsMessage(error.message)));
