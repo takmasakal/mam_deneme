@@ -1,5 +1,6 @@
 const { createMetadataAdminAccessService } = require('../services/metadataAdminAccessService');
 const fs = require('fs');
+const crypto = require('crypto');
 const os = require('os');
 const path = require('path');
 const { nanoid } = require('nanoid');
@@ -27,6 +28,18 @@ function clampAdminNumber(value, min, max, fallback) {
 }
 
 let previousCpuTimes = readCpuTimes();
+
+function hashFileSha256(filePath) {
+  const safePath = String(filePath || '').trim();
+  if (!safePath || !fs.existsSync(safePath)) return Promise.resolve('');
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    const stream = fs.createReadStream(safePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
 
 async function collectServerResources(commandRunner) {
   const currentCpuTimes = readCpuTimes();
@@ -4020,15 +4033,15 @@ app.get('/api/admin/system-health', async (req, res) => {
         SELECT id, created_at, actor, action, target_id, target_title, details
         FROM (
           SELECT DISTINCT ON (
-            CASE WHEN action IN ('asset.upload.processing', 'asset.uploaded')
+            CASE WHEN action IN ('asset.upload.processing', 'asset.uploaded', 'asset.file_replace.processing', 'asset.file_replaced', 'asset.file_replace.failed')
               THEN COALESCE(NULLIF(details->>'operationId', ''), id)
               ELSE id
             END
           ) id, created_at, actor, action, target_id, target_title, details
           FROM audit_events
-          WHERE action IN ('asset.upload.processing', 'asset.uploaded', 'asset.downloaded')
+          WHERE action IN ('asset.upload.processing', 'asset.uploaded', 'asset.downloaded', 'asset.file_replace.processing', 'asset.file_replaced', 'asset.file_replace.failed')
             AND created_at >= NOW() - ($1::int * INTERVAL '1 day')
-          ORDER BY CASE WHEN action IN ('asset.upload.processing', 'asset.uploaded')
+          ORDER BY CASE WHEN action IN ('asset.upload.processing', 'asset.uploaded', 'asset.file_replace.processing', 'asset.file_replaced', 'asset.file_replace.failed')
               THEN COALESCE(NULLIF(details->>'operationId', ''), id)
               ELSE id
             END, created_at DESC
@@ -4073,14 +4086,15 @@ app.get('/api/admin/system-health', async (req, res) => {
       }));
     recentAssetTransferResult.rows.forEach((row) => {
       const action = String(row.action || '');
-      const uploaded = action !== 'asset.downloaded';
+      const replacing = action.startsWith('asset.file_replace') || action === 'asset.file_replaced';
+      const uploaded = !replacing && action !== 'asset.downloaded';
       const timestamp = row.created_at;
       const details = row.details && typeof row.details === 'object' ? row.details : {};
-      const status = normalizeMediaJobStatus(details.status || (action === 'asset.uploaded' || !uploaded ? 'completed' : 'running'));
+      const status = normalizeMediaJobStatus(details.status || (['asset.uploaded', 'asset.downloaded', 'asset.file_replaced'].includes(action) ? 'completed' : action === 'asset.file_replace.failed' ? 'failed' : 'running'));
       mediaJobs.push({
         jobId: `audit:${String(details.operationId || row.id || '')}`,
-        assetId: String(details.assetId || (action === 'asset.uploaded' || !uploaded ? row.target_id : '') || ''),
-        jobType: uploaded ? 'asset_upload' : 'asset_download',
+        assetId: String(details.assetId || (action === 'asset.uploaded' || action === 'asset.file_replaced' || replacing || !uploaded ? row.target_id : '') || ''),
+        jobType: replacing ? 'asset_file_replace' : uploaded ? 'asset_upload' : 'asset_download',
         assetTitle: String(row.target_title || details.fileName || '').trim(),
         actor: String(row.actor || '').trim(),
         status,
@@ -4680,6 +4694,7 @@ app.post('/api/admin/metadata/generate', async (req, res) => {
 });
 
 app.post('/api/admin/proxy-tools/run', async (req, res) => {
+  let replacementOperation = null;
   try {
     const gate = await requireProxyAdminRequest(req, res);
     if (!gate) return;
@@ -4952,7 +4967,16 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
       const generatePreview = Boolean(req.body?.generatePreview);
       const nowIso = new Date().toISOString();
       const actor = String(req.userPermissions?.displayName || req.userPermissions?.username || 'admin').trim() || 'admin';
-      const currentHash = await getAssetStoredFileHash(row, { persist: true });
+      replacementOperation = {
+        operationId: nanoid(), assetId: String(row.id), startedAt: nowIso, actor, fileName: safeFileName
+      };
+      await recordAuditEvent?.(req, {
+        action: 'asset.file_replace.processing', targetType: 'asset', targetId: row.id,
+        targetTitle: String(row.title || row.file_name || row.id),
+        details: { ...replacementOperation, status: 'running', progress: 5, progressPhase: 'processing' }
+      });
+      const currentPath = resolveAssetInputPath(row);
+      const currentHash = currentPath ? await hashFileSha256(currentPath) : '';
       if (!(fileHash && currentHash && fileHash === currentHash)) {
         const duplicateAsset = await findDuplicateAssetByHash(fileHash, { excludeAssetId: row.id });
         if (duplicateAsset) {
@@ -4989,11 +5013,11 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
             row.id,
             `Asset Replace ${nextVersion}`,
             `File replaced via admin proxy tool by ${actor}`,
-            mediaUrl,
-            absPath,
-            nextFileName,
-            nextMimeType,
-            '',
+            String(row.media_url || ''),
+            String(row.source_path || ''),
+            String(row.file_name || ''),
+            String(row.mime_type || ''),
+            String(row.thumbnail_url || ''),
             actor,
             'file_replace',
             null,
@@ -5012,6 +5036,7 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
                 type = $6,
                 file_hash = $7,
                 thumbnail_url = '',
+                default_version_id = '',
                 updated_at = $8
             WHERE id = $1
             RETURNING *
@@ -5070,6 +5095,11 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
           generatedPreview: generatePreview
         }
       });
+      await recordAuditEvent?.(req, {
+        action: 'asset.file_replaced', targetType: 'asset', targetId: row.id,
+        targetTitle: String(row.title || row.file_name || row.id),
+        details: { ...replacementOperation, status: 'completed', progress: 100, progressPhase: 'completed', fileName: row.file_name }
+      });
       info = {
         replaced: true,
         thumbnailUrl: resolveStoredUrl(row.thumbnail_url, 'thumbnails'),
@@ -5089,6 +5119,13 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
       asset: mapAssetRow(row)
     });
   } catch (error) {
+    if (replacementOperation) {
+      await recordAuditEvent?.(req, {
+        action: 'asset.file_replace.failed', targetType: 'asset', targetId: replacementOperation.assetId,
+        targetTitle: String(req.body?.assetName || replacementOperation.fileName || replacementOperation.assetId),
+        details: { ...replacementOperation, status: 'failed', progress: 0, progressPhase: 'failed', error: String(error?.message || 'unknown error').slice(0, 500) }
+      });
+    }
     return res.status(500).json({ error: `Failed to run proxy tool action: ${String(error?.message || 'unknown error').slice(0, 260)}` });
   }
 });
