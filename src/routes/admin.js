@@ -4728,6 +4728,26 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
         progressPhase: String(req.body?.progressPhase || (status === 'failed' ? 'failed' : 'preparing_file')),
         ...(status === 'failed' ? { error: String(req.body?.error || 'Replacement request failed').slice(0, 500) } : {})
       };
+      if (status === 'running' && details.progressPhase === 'uploading_file') {
+        const progressUpdate = await pool.query(
+          `
+            UPDATE audit_events
+            SET details = details || $3::jsonb
+            WHERE id = (
+              SELECT id FROM audit_events
+              WHERE action = 'asset.file_replace.processing'
+                AND target_id = $1
+                AND details->>'operationId' = $2
+              ORDER BY created_at DESC
+              LIMIT 1
+            )
+              AND COALESCE(NULLIF(details->>'progress', '')::int, 0) <= $4::int
+            RETURNING id
+          `,
+          [assetId, operationId, JSON.stringify(details), details.progress]
+        );
+        if (progressUpdate.rowCount) return res.json({ ok: true, operationId });
+      }
       await recordAuditEvent?.(req, {
         action: status === 'failed' ? 'asset.file_replace.failed' : 'asset.file_replace.processing',
         targetType: 'asset', targetId: assetId,
@@ -4976,7 +4996,7 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
         targetType: 'asset', targetId: row.id, targetTitle: String(row.title || row.file_name || row.id),
         details: { ...replacementOperation, status, progress, progressPhase, ...extra }
       });
-      await recordReplacementProgress('running', 10, 'file_received');
+      await recordReplacementProgress('running', 50, 'file_received');
       const rawBase64 = String(req.body?.fileBase64 || req.body?.pdfBase64 || '').trim();
       if (!rawBase64) {
         const error = 'fileBase64 is required for replace_asset';
@@ -5032,7 +5052,7 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
         const absPath = path.join(storage.absoluteDir, storedName);
         const relativePath = path.join(storage.relativeDir, storedName);
         const mediaUrl = `/uploads/${relativePath.replace(/\\/g, '/')}`;
-        await recordReplacementProgress('running', 30, 'saving_asset');
+        await recordReplacementProgress('running', 60, 'saving_asset');
         fs.writeFileSync(absPath, fileBuffer);
 
         const versionCount = await pool.query('SELECT COUNT(*)::int AS c FROM asset_versions WHERE asset_id = $1', [row.id]);
@@ -5085,11 +5105,11 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
           row = result.rows[0] || row;
         });
         replacementOperation.sourceReplaced = true;
-        await recordReplacementProgress('running', 55, generateThumbnail ? 'generating_thumbnail' : generatePreview ? 'generating_preview' : 'saving_asset');
+        await recordReplacementProgress('running', 70, generateThumbnail ? 'generating_thumbnail' : generatePreview ? 'generating_preview' : 'saving_asset');
       }
       let previewChars = 0;
       if (generateThumbnail) {
-        await recordReplacementProgress('running', 65, 'generating_thumbnail');
+        await recordReplacementProgress('running', 80, 'generating_thumbnail');
         if (isVideoCandidate({ mimeType: row.mime_type, fileName: row.file_name, declaredType: row.type })) {
           const inputPath = resolveAssetInputPath(row);
           if (inputPath && fs.existsSync(inputPath)) {
@@ -5114,14 +5134,14 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
         }
       }
       if (generatePreview && isDocumentCandidate({ mimeType: row.mime_type, fileName: row.file_name, declaredType: row.type })) {
-        await recordReplacementProgress('running', 85, 'generating_preview');
+        await recordReplacementProgress('running', 90, 'generating_preview');
         const inputPath = resolveAssetInputPath(row);
         if (inputPath && fs.existsSync(inputPath)) {
           const preview = await extractPreviewContentFromFile(row, inputPath);
           previewChars = Math.max(0, String(preview.html || preview.text || '').length);
         }
       } else if (generatePreview && isImageAssetRow(row)) {
-        await recordReplacementProgress('running', 85, 'generating_preview');
+        await recordReplacementProgress('running', 90, 'generating_preview');
         const result = await ensureImagePreviewAndThumbnailForRow(row);
         row = result.row;
       }
