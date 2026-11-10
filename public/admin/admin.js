@@ -1527,17 +1527,22 @@
       if (!payload.assetId) { status.textContent = t('proxy_replace_asset_required'); status.classList.add('is-error'); return; }
       if (!file) { status.textContent = t('proxy_replace_file_required'); status.classList.add('is-error'); return; }
       if (!global.confirm(t('proxy_replace_confirm'))) return;
+      event.currentTarget.disabled = true;
+      status.classList.remove('is-success', 'is-error');
+      status.textContent = localizedSettingsNotice('Replacement process started. Preparing the file…', 'Dosya değiştirme işlemi başladı. Dosya hazırlanıyor…');
       try {
         payload.fileName = file.name;
         payload.mimeType = file.type;
         payload.fileBase64 = await v2FileToBase64(file);
-      } catch (error) { status.textContent = error.message; status.classList.add('is-error'); return; }
+      } catch (error) { status.textContent = error.message; status.classList.add('is-error'); event.currentTarget.disabled = false; return; }
       payload.generateThumbnail = byId('v2ReplaceGenerateThumbnail').checked;
       payload.generatePreview = byId('v2ReplaceGeneratePreview').checked;
+      status.textContent = localizedSettingsNotice('Replacement is running…', 'Dosya değiştirme işlemi sürüyor…');
+    } else {
+      status.classList.remove('is-success', 'is-error');
+      status.textContent = localizedSettingsNotice('Generating…', 'Üretiliyor…');
     }
     event.currentTarget.disabled = true;
-    status.classList.remove('is-success', 'is-error');
-    status.textContent = mode === 'replace_asset' ? localizedSettingsNotice('Replacing asset file...', 'Varlık dosyası değiştiriliyor...') : localizedSettingsNotice('Generating...', 'Üretiliyor...');
     try {
       const result = await api('/api/admin/proxy-tools/run', { method:'POST', body:JSON.stringify(payload) });
       const message = mode === 'replace_asset' ? t('proxy_replace_complete') : localizedSettingsNotice('Action completed', 'İşlem tamamlandı');
