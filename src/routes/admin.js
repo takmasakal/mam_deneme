@@ -4033,15 +4033,15 @@ app.get('/api/admin/system-health', async (req, res) => {
         SELECT id, created_at, actor, action, target_id, target_title, details
         FROM (
           SELECT DISTINCT ON (
-            CASE WHEN action IN ('asset.upload.processing', 'asset.uploaded', 'asset.file_replace.processing', 'asset.file_replaced', 'asset.file_replace.failed')
+            CASE WHEN action IN ('asset.upload.processing', 'asset.uploaded', 'asset.file_replace.processing', 'asset.file_replaced', 'asset.file_replace.failed', 'asset.file_replace.cancelled')
               THEN COALESCE(NULLIF(details->>'operationId', ''), id)
               ELSE id
             END
           ) id, created_at, actor, action, target_id, target_title, details
           FROM audit_events
-          WHERE action IN ('asset.upload.processing', 'asset.uploaded', 'asset.downloaded', 'asset.file_replace.processing', 'asset.file_replaced', 'asset.file_replace.failed')
+          WHERE action IN ('asset.upload.processing', 'asset.uploaded', 'asset.downloaded', 'asset.file_replace.processing', 'asset.file_replaced', 'asset.file_replace.failed', 'asset.file_replace.cancelled')
             AND created_at >= NOW() - ($1::int * INTERVAL '1 day')
-          ORDER BY CASE WHEN action IN ('asset.upload.processing', 'asset.uploaded', 'asset.file_replace.processing', 'asset.file_replaced', 'asset.file_replace.failed')
+          ORDER BY CASE WHEN action IN ('asset.upload.processing', 'asset.uploaded', 'asset.file_replace.processing', 'asset.file_replaced', 'asset.file_replace.failed', 'asset.file_replace.cancelled')
               THEN COALESCE(NULLIF(details->>'operationId', ''), id)
               ELSE id
             END, created_at DESC
@@ -4090,7 +4090,7 @@ app.get('/api/admin/system-health', async (req, res) => {
       const uploaded = !replacing && action !== 'asset.downloaded';
       const timestamp = row.created_at;
       const details = row.details && typeof row.details === 'object' ? row.details : {};
-      const status = normalizeMediaJobStatus(details.status || (['asset.uploaded', 'asset.downloaded', 'asset.file_replaced'].includes(action) ? 'completed' : action === 'asset.file_replace.failed' ? 'failed' : 'running'));
+      const status = normalizeMediaJobStatus(details.status || (['asset.uploaded', 'asset.downloaded', 'asset.file_replaced'].includes(action) ? 'completed' : action === 'asset.file_replace.failed' ? 'failed' : action === 'asset.file_replace.cancelled' ? 'cancelled' : 'running'));
       mediaJobs.push({
         jobId: `audit:${String(details.operationId || row.id || '')}`,
         assetId: String(details.assetId || (action === 'asset.uploaded' || action === 'asset.file_replaced' || replacing || !uploaded ? row.target_id : '') || ''),
@@ -4107,7 +4107,10 @@ app.get('/api/admin/system-health', async (req, res) => {
         startedAt: details.startedAt || timestamp,
         updatedAt: timestamp,
         finishedAt: ['completed', 'failed', 'cancelled'].includes(status) ? timestamp : null,
-        cancelable: uploaded && status === 'running' && details.progressPhase !== 'cancelling' && Number(details.progress || 0) < 95
+        cancelable: status === 'running' && (
+          (replacing && Number(details.progress || 0) < 50)
+          || (uploaded && details.progressPhase !== 'cancelling' && Number(details.progress || 0) < 95)
+        )
       });
     });
     mediaJobs.sort((a, b) => (Date.parse(String(b.updatedAt || b.createdAt || '')) || 0)
@@ -4169,9 +4172,9 @@ app.post('/api/admin/media-jobs/:jobId/cancel', async (req, res) => {
       if (!uploadId) return res.status(400).json({ error: 'Upload operation id is required' });
       const uploadResult = await pool.query(
         `
-          SELECT created_at, actor, target_title, details
+          SELECT created_at, actor, target_title, action, details
           FROM audit_events
-          WHERE action IN ('asset.upload.processing', 'asset.uploaded')
+          WHERE action IN ('asset.upload.processing', 'asset.uploaded', 'asset.file_replace.processing', 'asset.file_replaced', 'asset.file_replace.failed', 'asset.file_replace.cancelled')
             AND details->>'operationId' = $1
           ORDER BY created_at DESC
           LIMIT 1
@@ -4181,8 +4184,27 @@ app.post('/api/admin/media-jobs/:jobId/cancel', async (req, res) => {
       if (!uploadResult.rowCount) return res.status(404).json({ error: 'Upload operation not found' });
       const latestUpload = uploadResult.rows[0];
       const uploadDetails = latestUpload.details && typeof latestUpload.details === 'object' ? latestUpload.details : {};
-      if (normalizeMediaJobStatus(uploadDetails.status) !== 'running' || Number(uploadDetails.progress || 0) >= 95) {
+      const isReplacement = String(latestUpload.action || '').startsWith('asset.file_replace');
+      const cancellablePhase = isReplacement
+        ? ['preparing_file', 'uploading_file'].includes(String(uploadDetails.progressPhase || ''))
+        : !['cancelling', 'cancelled'].includes(String(uploadDetails.progressPhase || ''));
+      const progressLimit = isReplacement ? 50 : 95;
+      if (normalizeMediaJobStatus(uploadDetails.status) !== 'running' || !cancellablePhase || Number(uploadDetails.progress || 0) >= progressLimit) {
         return res.status(409).json({ error: 'Upload operation is no longer cancellable' });
+      }
+      if (isReplacement) {
+        const details = { ...uploadDetails, operationId: uploadId, status: 'cancelled', progress: 0, progressPhase: 'cancelled', cancelledAt: new Date().toISOString() };
+        await recordAuditEvent(req, {
+          action: 'asset.file_replace.cancelled', targetType: 'asset', targetId: String(details.assetId || uploadId),
+          targetTitle: String(latestUpload.target_title || details.fileName || ''), details
+        });
+        systemHealthCache.expiresAt = 0;
+        systemHealthCache.value = null;
+        await recordAuditEvent(req, {
+          action: 'media_job.cancelled', targetType: 'asset_file_replace', targetId: uploadId,
+          targetTitle: String(latestUpload.target_title || details.fileName || ''), details: { jobType: 'asset_file_replace' }
+        }).catch(() => {});
+        return res.json({ ok: true, jobId, status: 'cancelled' });
       }
       cancelMediaJobRuntime?.(uploadId);
       await recordAuditEvent(req, {
@@ -4717,7 +4739,7 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
       const asset = assetResult.rows?.[0];
       if (!asset || !canProxyAdminAccessAsset(asset, gate)) return res.status(404).json({ error: 'Asset not found' });
       const requestedStatus = String(req.body?.status || 'running').trim().toLowerCase();
-      const status = requestedStatus === 'failed' ? 'failed' : 'running';
+      const status = requestedStatus === 'failed' ? 'failed' : requestedStatus === 'cancelled' ? 'cancelled' : 'running';
       const details = {
         operationId,
         assetId,
@@ -4726,8 +4748,15 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
         status,
         progress: Math.max(0, Math.min(100, Number(req.body?.progress) || 0)),
         progressPhase: String(req.body?.progressPhase || (status === 'failed' ? 'failed' : 'preparing_file')),
-        ...(status === 'failed' ? { error: String(req.body?.error || 'Replacement request failed').slice(0, 500) } : {})
+        ...(status === 'failed' ? { error: String(req.body?.error || 'Replacement request failed').slice(0, 500) } : {}),
+        ...(status === 'cancelled' ? { cancelledAt: new Date().toISOString() } : {})
       };
+      if (status === 'cancelled') {
+        await recordAuditEvent?.(req, { action: 'asset.file_replace.cancelled', targetType: 'asset', targetId: assetId, targetTitle: String(asset.title || asset.file_name || assetId), details });
+        systemHealthCache.expiresAt = 0;
+        systemHealthCache.value = null;
+        return res.json({ ok: true, operationId, status });
+      }
       if (status === 'running' && details.progressPhase === 'uploading_file') {
         const progressUpdate = await pool.query(
           `
@@ -4986,6 +5015,11 @@ app.post('/api/admin/proxy-tools/run', async (req, res) => {
       };
     } else if (mode === 'replace_asset' || mode === 'replace_pdf') {
       const operationId = String(req.body?.operationId || '').trim() || nanoid();
+      const cancelled = await pool.query(
+        `SELECT id FROM audit_events WHERE action = 'asset.file_replace.cancelled' AND details->>'operationId' = $1 LIMIT 1`,
+        [operationId]
+      );
+      if (cancelled.rowCount) return res.status(409).json({ error: 'File replacement was cancelled' });
       const actor = String(req.userPermissions?.displayName || req.userPermissions?.username || 'admin').trim() || 'admin';
       const nowIso = new Date().toISOString();
       const inputFileName = String(req.body?.fileName || row.file_name || `${row.id}.bin`).trim();

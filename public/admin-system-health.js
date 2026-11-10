@@ -1,5 +1,8 @@
 (function attachAdminSystemHealthModule(global) {
   function createAdminSystemHealthModule(deps = {}) {
+    const replacementCancelChannel = typeof global.BroadcastChannel === 'function'
+      ? new global.BroadcastChannel('mam-admin-file-replacement-cancel')
+      : null;
     const {
       api,
       t,
@@ -418,6 +421,9 @@
       button.disabled = true;
       try {
         await api(`/api/admin/media-jobs/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
+        if (jobId.startsWith('audit:')) {
+          replacementCancelChannel?.postMessage({ operationId: jobId.slice('audit:'.length) });
+        }
         clear();
         await refresh({ force: true });
       } catch (error) {

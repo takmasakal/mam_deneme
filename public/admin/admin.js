@@ -1,6 +1,18 @@
 (function bootstrapAdminV2(global) {
   'use strict';
 
+  let activeReplacementCancellation = null;
+  const replacementCancelChannel = typeof global.BroadcastChannel === 'function'
+    ? new global.BroadcastChannel('mam-admin-file-replacement-cancel')
+    : null;
+  replacementCancelChannel?.addEventListener('message', (event) => {
+    const operationId = String(event.data?.operationId || '');
+    if (!operationId || activeReplacementCancellation?.operationId !== operationId) return;
+    activeReplacementCancellation.cancelled = true;
+    activeReplacementCancellation.reader?.abort();
+    activeReplacementCancellation.request?.abort();
+  });
+
   const fallbackTranslations = {
     overview_total_assets: 'Total assets', overview_uptime: 'services available', overview_failed_jobs: 'Failed jobs',
     ffmpeg_ok: 'FFmpeg ready', ffmpeg_fail: 'FFmpeg unavailable', ffprobe_ok: 'FFprobe ready', ffprobe_fail: 'FFprobe unavailable',
@@ -263,9 +275,10 @@
     return body;
   }
 
-  function apiJsonWithUploadProgress(path, payload, onProgress) {
+  function apiJsonWithUploadProgress(path, payload, onProgress, operationId = '') {
     return new Promise((resolve, reject) => {
       const request = new XMLHttpRequest();
+      if (activeReplacementCancellation?.operationId === operationId) activeReplacementCancellation.request = request;
       request.open('POST', path, true);
       request.withCredentials = true;
       request.setRequestHeader('Content-Type', 'application/json');
@@ -1518,13 +1531,15 @@
     byId('v2ReplaceOptions').hidden = !replacing;
     byId('v2ReplaceFileHint').hidden = !replacing;
   };
-  const v2FileToBase64 = (file) => new Promise((resolve, reject) => {
+  const v2FileToBase64 = (file, operationId = '') => new Promise((resolve, reject) => {
     const reader = new FileReader();
+    if (activeReplacementCancellation?.operationId === operationId) activeReplacementCancellation.reader = reader;
     reader.onerror = () => reject(new Error(localizedSettingsNotice('Could not read the selected file.', 'Seçilen dosya okunamadı.')));
     reader.onload = () => {
       const dataUrl = String(reader.result || '');
       resolve(dataUrl.includes(',') ? dataUrl.slice(dataUrl.indexOf(',') + 1) : dataUrl);
     };
+    reader.onabort = () => reject(new Error(localizedSettingsNotice('File replacement was cancelled.', 'Dosya değiştirme işlemi iptal edildi.')));
     reader.readAsDataURL(file);
   });
   byId('v2ProxyAction').addEventListener('change', updateV2ProxyActionUi);
@@ -1551,6 +1566,7 @@
       status.classList.remove('is-success', 'is-error');
       status.textContent = localizedSettingsNotice('Replacement process started. Preparing the file…', 'Dosya değiştirme işlemi başladı. Dosya hazırlanıyor…');
       const operationId = global.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      activeReplacementCancellation = { operationId, cancelled: false, reader: null, request: null };
       const startedAt = new Date().toISOString();
       lastReplacementProgressAt = Date.now();
       reportReplacementProgress = (details) => api('/api/admin/proxy-tools/run', { method:'POST', body:JSON.stringify({
@@ -1560,14 +1576,17 @@
         await reportReplacementProgress({ status:'running', progress:2, progressPhase:'preparing_file' });
         payload.fileName = file.name;
         payload.mimeType = file.type;
-        payload.fileBase64 = await v2FileToBase64(file);
+        payload.fileBase64 = await v2FileToBase64(file, operationId);
         payload.operationId = operationId;
         payload.startedAt = startedAt;
         await reportReplacementProgress({ status:'running', progress:10, progressPhase:'uploading_file' });
       } catch (error) {
-        try { await reportReplacementProgress({ status:'failed', progress:0, progressPhase:'failed', error:error.message }); } catch (_reportError) {}
-        status.textContent = `${localizedSettingsNotice('File replacement failed: ', 'Dosya değiştirme başarısız: ')}${error.message}`;
-        status.classList.add('is-error'); event.currentTarget.disabled = false; return;
+        const cancelled = activeReplacementCancellation?.operationId === operationId && activeReplacementCancellation.cancelled;
+        try { await reportReplacementProgress(cancelled ? { status:'cancelled', progress:0, progressPhase:'cancelled' } : { status:'failed', progress:0, progressPhase:'failed', error:error.message }); } catch (_reportError) {}
+        status.textContent = cancelled ? localizedSettingsNotice('Replacement cancelled.', 'Dosya değiştirme işlemi iptal edildi.') : `${localizedSettingsNotice('File replacement failed: ', 'Dosya değiştirme başarısız: ')}${error.message}`;
+        status.classList.add(cancelled ? 'is-success' : 'is-error');
+        activeReplacementCancellation = null;
+        event.currentTarget.disabled = false; return;
       }
       payload.generateThumbnail = byId('v2ReplaceGenerateThumbnail').checked;
       payload.generatePreview = byId('v2ReplaceGeneratePreview').checked;
@@ -1588,7 +1607,7 @@
             lastReplacementProgressAt = now;
             reportReplacementProgress?.({ status:'running', progress, progressPhase:'uploading_file' }).catch(() => {});
           }
-        })
+        }, payload.operationId)
         : await api('/api/admin/proxy-tools/run', { method:'POST', body:JSON.stringify(payload) });
       const message = mode === 'replace_asset' ? t('proxy_replace_complete') : localizedSettingsNotice('Action completed', 'İşlem tamamlandı');
       status.textContent = `${message}: ${result.assetTitle || result.assetId}`;
@@ -1599,12 +1618,13 @@
       }
     } catch (error) {
       if (reportReplacementProgress) {
-        try { await reportReplacementProgress({ status:'failed', progress:0, progressPhase:'failed', error:error.message }); } catch (_reportError) {}
-        status.textContent = `${localizedSettingsNotice('File replacement failed: ', 'Dosya değiştirme başarısız: ')}${error.message}`;
+        const cancelled = activeReplacementCancellation?.operationId === payload.operationId && activeReplacementCancellation.cancelled;
+        try { await reportReplacementProgress(cancelled ? { status:'cancelled', progress:0, progressPhase:'cancelled' } : { status:'failed', progress:0, progressPhase:'failed', error:error.message }); } catch (_reportError) {}
+        status.textContent = cancelled ? localizedSettingsNotice('Replacement cancelled.', 'Dosya değiştirme işlemi iptal edildi.') : `${localizedSettingsNotice('File replacement failed: ', 'Dosya değiştirme başarısız: ')}${error.message}`;
+        status.classList.add(cancelled ? 'is-success' : 'is-error');
       } else status.textContent = error.message;
-      status.classList.add('is-error');
     }
-    finally { event.currentTarget.disabled = false; }
+    finally { if (mode === 'replace_asset') activeReplacementCancellation = null; event.currentTarget.disabled = false; }
   });
   byId('v2RefreshIdentity').addEventListener('click', () => Promise.all([loadV2Identity(), loadV2GroupAdmins()]).catch((error) => settingsMessage(error.message)));
   byId('v2IdentityGroups').addEventListener('click', (event) => {
