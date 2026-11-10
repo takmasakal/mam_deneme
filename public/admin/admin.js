@@ -78,6 +78,7 @@
       ocr_engine: 'Engine', ocr_lines: 'Lines', ocr_segments: 'Segments', ocr_attachment_source: 'Attachment OCR', ocr_edit: 'Save', ocr_delete: 'Delete',
       content_edit: 'Edit Content', ocr_saved: 'OCR record saved.', ocr_deleted: 'OCR record deleted.',
       ocr_none: 'No OCR records found.', ocr_confirm_delete: 'Delete this OCR record from the database and disk?', metadata_page_subtitle: 'Configure AI models and generate descriptive metadata for assets',
+      proxy_replace_file: 'Replacement File', proxy_replace_generate_thumbnail: 'Generate thumbnail after replacement', proxy_replace_generate_preview: 'Generate preview after replacement', proxy_replace_file_hint: 'The new file must have the same asset type. Metadata is preserved; only the source file changes.', proxy_replace_file_required: 'Choose a replacement file.', proxy_replace_asset_required: 'Select an asset from the suggestion list before replacing its file.', proxy_replace_confirm: 'Replace the selected asset source file? Metadata will be preserved.', proxy_replace_complete: 'Asset source file replaced.',
       metadata_model_settings: 'Metadata model', metadata_model_enabled: 'Enable metadata generation', metadata_model_provider: 'Provider', metadata_model_name: 'Model', metadata_model_base_url: 'Base URL', metadata_model_dir: 'Model directory', metadata_model_keep_alive: 'Keep alive', metadata_model_timeout: 'Timeout (ms)', subtitle_translation_model_settings: 'Subtitle translation model', subtitle_translation_model_enabled: 'Enable subtitle translation model', metadata_generate_later: 'Generate metadata later', metadata_generate_now: 'Generate Metadata', proxy_tool_asset_name: 'Asset Name', proxy_tool_asset_name_ph: 'Type asset name', save_settings: 'Save Settings', settings_saved: 'Settings saved.', metadata_asset_required: 'Choose an asset first.', metadata_generation_queued: 'Metadata generation queued.', metadata_generation_failed: 'Failed to queue metadata generation.',
       learned_corrections_title: 'Learned Corrections', learned_wrong_ph: 'wrong phrase...', learned_correct_ph: 'correct phrase...',
       learned_use_selection: 'Use selected text', learned_add: 'Add', learned_apply: 'Apply', learned_delete: 'Delete',
@@ -156,6 +157,7 @@
       ocr_engine: 'Motor', ocr_lines: 'Satır', ocr_segments: 'Segment', ocr_attachment_source: 'Ek dosya OCR', ocr_edit: 'Kaydet', ocr_delete: 'Sil',
       content_edit: 'İçeriği Düzenle', ocr_saved: 'OCR kaydı kaydedildi.', ocr_deleted: 'OCR kaydı silindi.',
       ocr_none: 'OCR kaydı bulunamadı.', ocr_confirm_delete: 'Bu OCR kaydı veritabanından ve diskten silinsin mi?', metadata_page_subtitle: 'Yapay zekâ modellerini yapılandırın ve varlıklar için açıklayıcı metadata üretin',
+      proxy_replace_file: 'Yeni Dosya', proxy_replace_generate_thumbnail: 'Dosya değişince küçük resim üret', proxy_replace_generate_preview: 'Dosya değişince önizleme üret', proxy_replace_file_hint: 'Yeni dosya mevcut varlıkla aynı türde olmalıdır. Metadata korunur, yalnızca kaynak dosya değişir.', proxy_replace_file_required: 'Lütfen değiştirilecek dosyayı seçin.', proxy_replace_asset_required: 'Dosyayı değiştirmeden önce öneri listesinden varlığı seçin.', proxy_replace_confirm: 'Seçili varlığın kaynak dosyası değiştirilsin mi? Metadata korunacaktır.', proxy_replace_complete: 'Varlığın kaynak dosyası değiştirildi.',
       metadata_model_settings: 'Metadata modeli', metadata_model_enabled: 'Metadata üretimini etkinleştir', metadata_model_provider: 'Sağlayıcı', metadata_model_name: 'Model', metadata_model_base_url: 'Temel URL', metadata_model_dir: 'Model dizini', metadata_model_keep_alive: 'Canlı tutma', metadata_model_timeout: 'Zaman aşımı (ms)', subtitle_translation_model_settings: 'Altyazı çeviri modeli', subtitle_translation_model_enabled: 'Altyazı çeviri modelini etkinleştir', metadata_generate_later: 'Metadata’yı daha sonra üret', metadata_generate_now: 'Metadata Üret', proxy_tool_asset_name: 'Varlık Adı', proxy_tool_asset_name_ph: 'Varlık adı yazın', save_settings: 'Ayarları Kaydet', settings_saved: 'Ayarlar kaydedildi.', metadata_asset_required: 'Önce bir varlık seçin.', metadata_generation_queued: 'Metadata üretimi kuyruğa alındı.', metadata_generation_failed: 'Metadata üretimi kuyruğa alınamadı.',
       learned_corrections_title: 'Öğrenilmiş Düzeltmeler', learned_wrong_ph: 'yanlış ifade...', learned_correct_ph: 'doğru ifade...',
       learned_use_selection: 'Seçili metni al', learned_add: 'Ekle', learned_apply: 'Uygula', learned_delete: 'Sil',
@@ -214,7 +216,7 @@
   const t = (key) => v2Translations?.[language]?.[key] || translations?.[language]?.[key] || fallbackTranslations[key] || key;
   const settingsTurkishText = {
     'Player':'Oynatıcı','Player Mode':'Oynatıcı Modu','Asset ingest':'Varlık ekleme','New asset default visibility':'Yeni varlık varsayılan görünürlüğü','Owner groups':'Sahip gruplar','Public':'Herkese açık','Hide':'Gizle','Allow creating assets without a file':'Dosyasız varlık oluşturmaya izin ver','Job concurrency':'Eşzamanlı görevler','Subtitle':'Altyazı','Video OCR':'Video OCR','Metadata':'Metadata','Thumbnail':'Küçük resim','Upload':'Yükleme','Download':'İndirme','Backup':'Yedekleme','Security':'Güvenlik','Require API token (non-SSO API access)':'API belirteci iste (SSO dışı API erişimi)','Accept Keycloak Bearer JWT (preferred for mobile)':'Keycloak Bearer JWT kabul et (mobil için önerilen)','API Token':'API Belirteci','OIDC Issuer URL':'OIDC Sağlayıcı URL’si','OIDC JWKS URL':'OIDC JWKS URL’si','OIDC Audience':'OIDC Hedef Kitlesi','Rotate Token':'Belirteci Yenile','Copy Token':'Belirteci Kopyala','Save Settings':'Ayarları Kaydet',
-    'Proxy Jobs':'Proxy Görevleri','Include trash':'Çöp kutusunu dahil et','Missing Proxy/Thumbnail Generation':'Eksik Proxy/Küçük Resim Üretimi','Scan assets for missing derivatives and generate only the missing component.':'Varlıklarda eksik türevleri tara ve yalnızca eksik bileşeni üret.','Scan Missing':'Eksikleri Tara','Generate All Proxies':'Tüm Proxyleri Üret','Asset Generation Tool':'Varlık Üretim Aracı','Asset Name':'Varlık Adı','Action':'İşlem','Generate Thumbnail':'Küçük Resim Üret','Generate Image Thumbnail':'Görsel Küçük Resmi Üret','Generate Image Preview':'Görsel Önizleme Üret','Generate Document Thumbnail':'Belge Küçük Resmi Üret','Generate Preview':'Önizleme Üret','Generate Proxy':'Proxy Üret','Thumbnail Timecode':'Küçük Resim Zaman Kodu','Run Action':'İşlemi Çalıştır','Recent Proxy Jobs':'Son Proxy Görevleri','Generate':'Üret',
+    'Proxy Jobs':'Proxy Görevleri','Include trash':'Çöp kutusunu dahil et','Missing Proxy/Thumbnail Generation':'Eksik Proxy/Küçük Resim Üretimi','Scan assets for missing derivatives and generate only the missing component.':'Varlıklarda eksik türevleri tara ve yalnızca eksik bileşeni üret.','Scan Missing':'Eksikleri Tara','Generate All Proxies':'Tüm Proxyleri Üret','Asset Generation Tool':'Varlık Üretim Aracı','Asset Name':'Varlık Adı','Action':'İşlem','Generate Thumbnail':'Küçük Resim Üret','Generate Image Thumbnail':'Görsel Küçük Resmi Üret','Generate Image Preview':'Görsel Önizleme Üret','Generate Document Thumbnail':'Belge Küçük Resmi Üret','Generate Preview':'Önizleme Üret','Generate Proxy':'Proxy Üret','Replace Main File (Keep Metadata)':'Ana Dosyayı Değiştir (Metadata Korunsun)','Thumbnail Timecode':'Küçük Resim Zaman Kodu','Run Action':'İşlemi Çalıştır','Recent Proxy Jobs':'Son Proxy Görevleri','Generate':'Üret',
     'OCR Defaults':'OCR Varsayılanları','OCR Filters':'OCR Filtreleri','Advanced OCR mode default':'Gelişmiş OCR modu varsayılanı','Turkish offline correction default':'Türkçe çevrimdışı düzeltme varsayılanı','Blur filter default':'Bulanıklık filtresi varsayılanı','Ticker region mode default':'Kayan yazı bölge modu varsayılanı','Static overlay filter default':'Sabit kaplama filtresi varsayılanı','OCR Records':'OCR Kayıtları','Search OCR':'OCR Ara','Run Search':'Ara','Search':'Ara','Prev':'Önceki','Previous':'Önceki','Next':'Sonraki',
     'Subtitle Display Settings':'Altyazı Görüntüleme Ayarları','Subtitle Style':'Altyazı Stili','Use custom overlay':'Özel kaplama kullan','Bottom offset (px)':'Alt boşluk (px)','Font size (px)':'Yazı boyutu (px)','Text color':'Metin rengi','Background color':'Arka plan rengi','Background opacity':'Arka plan saydamlığı','Left/right padding (px)':'Sol/sağ iç boşluk (px)','Max width (%)':'En fazla genişlik (%)','Custom overlay applies the complete style and match-highlighting configuration.':'Özel kaplama, tüm stil ve eşleşme vurgulama ayarlarını uygular.','Subtitle Records':'Altyazı Kayıtları','Search Subtitle':'Altyazı Ara','Delete file too':'Dosyayı da sil','Combined Subtitle + OCR Search':'Birleşik Altyazı + OCR Araması','Search Query':'Arama Sorgusu','Limit':'Sınır',
     'Backup Settings':'Yedekleme Ayarları','Schedule':'Zamanlama','Enable daily backup':'Günlük yedeklemeyi etkinleştir','Backup directory':'Yedekleme dizini','Daily hour':'Günlük saat','Retention (days)':'Saklama süresi (gün)','Contents':'İçerik','MAM PostgreSQL dump':'MAM PostgreSQL dökümü','Keycloak PostgreSQL dump':'Keycloak PostgreSQL dökümü','Uploads archive (.tar.gz)':'Yüklemeler arşivi (.tar.gz)','Uploads incremental backup (restic)':'Yüklemelerin artımlı yedeği (restic)','Restic repository':'Restic deposu','Daily snapshots':'Günlük anlık görüntüler','Weekly snapshots':'Haftalık anlık görüntüler','Monthly snapshots':'Aylık anlık görüntüler','Run Backup Now':'Şimdi Yedekle','Permission Export / Import':'Yetki Dışa / İçe Aktarma','Asset rights':'Varlık yetkileri','User and group rights':'Kullanıcı ve grup yetkileri','Export':'Dışa Aktar','Import':'İçe Aktar','Delete':'Sil',
@@ -336,6 +338,12 @@
       button.setAttribute('aria-hidden', String(!permitted));
       if (!permitted) button.setAttribute('tabindex', '-1'); else button.removeAttribute('tabindex');
     });
+    const replaceAssetOption = byId('v2ProxyAction')?.querySelector('option[value="replace_asset"]');
+    if (replaceAssetOption) {
+      replaceAssetOption.hidden = !canUseFullAdmin();
+      replaceAssetOption.disabled = !canUseFullAdmin();
+      if (!canUseFullAdmin() && byId('v2ProxyAction').value === 'replace_asset') byId('v2ProxyAction').value = 'thumbnail';
+    }
     if (scopedTextOnly) {
       ['ocr', 'subtitle'].forEach((tab) => {
         const form = byId(tab === 'ocr' ? 'v2OcrSettingsForm' : 'v2SubtitleSettingsForm');
@@ -1475,9 +1483,60 @@
   byId('v2GenerateAllProxy').addEventListener('click', async () => { try { await scanV2MissingProxy({ autoGenerate:true }); } catch (error) { byId('v2ProxyStatus').textContent = error.message; } });
   byId('v2StopMissingProxy').addEventListener('click', () => { v2MissingProxyScanController?.abort(); });
   byId('v2MissingProxyRows').addEventListener('click', async (event) => { const button = event.target.closest('[data-proxy-repair]'); if (!button) return; button.disabled = true; const status = byId('v2ProxyStatus'); status.classList.remove('is-success', 'is-error'); status.textContent = localizedSettingsNotice('Processing selected item...', 'Seçilen öğe işleniyor...'); try { if (button.dataset.proxyMode === 'proxy') { await api('/api/admin/proxy-jobs', { method:'POST', body:JSON.stringify({assetIds:[button.dataset.proxyRepair]}) }); status.textContent = localizedSettingsNotice('Proxy generation queued. Completion will appear in the job list.', 'Proxy üretimi sıraya alındı. Tamamlandığında görev listesinde “Proxy üretildi” olarak görünecek.'); await loadV2ProxyJobs(); } else { await api('/api/admin/proxy-tools/run', { method:'POST', body:JSON.stringify({assetId:button.dataset.proxyRepair, mode:button.dataset.proxyMode}) }); status.textContent = localizedSettingsNotice('Generation completed.', 'Üretim tamamlandı.'); status.classList.add('is-success'); await scanV2MissingProxy(); } } catch (error) { status.textContent = error.message; status.classList.add('is-error'); button.disabled = false; } });
+  const updateV2ProxyActionUi = () => {
+    const mode = String(byId('v2ProxyAction').value || 'thumbnail');
+    const replacing = mode === 'replace_asset';
+    byId('v2ProxyTimecodeWrap').hidden = mode !== 'thumbnail';
+    byId('v2ReplaceFileWrap').hidden = !replacing;
+    byId('v2ReplaceOptions').hidden = !replacing;
+    byId('v2ReplaceFileHint').hidden = !replacing;
+  };
+  const v2FileToBase64 = (file) => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error(localizedSettingsNotice('Could not read the selected file.', 'Seçilen dosya okunamadı.')));
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      resolve(dataUrl.includes(',') ? dataUrl.slice(dataUrl.indexOf(',') + 1) : dataUrl);
+    };
+    reader.readAsDataURL(file);
+  });
+  byId('v2ProxyAction').addEventListener('change', updateV2ProxyActionUi);
+  updateV2ProxyActionUi();
   byId('v2ProxyAssetName').addEventListener('input', async (event) => { const q = event.target.value.trim(); const box = byId('v2ProxySuggestions'); event.target.dataset.assetId = ''; if (q.length < 3) { box.hidden = true; return; } try { const rows = await api(`/api/admin/assets/suggest?q=${encodeURIComponent(q)}&limit=8&includeTrash=${byId('v2ProxyIncludeTrash').checked ? '1' : '0'}`); box.innerHTML = rows.map((item) => `<button type="button" data-proxy-suggestion-id="${escapeHtml(item.id)}" data-proxy-suggestion-name="${escapeHtml(item.title || item.fileName || item.id)}">${escapeHtml(item.title || item.fileName || item.id)}</button>`).join(''); box.hidden = !rows.length; } catch { box.hidden = true; } });
   byId('v2ProxySuggestions').addEventListener('click', (event) => { const button = event.target.closest('[data-proxy-suggestion-id]'); if (!button) return; byId('v2ProxyAssetName').value = button.dataset.proxySuggestionName; byId('v2ProxyAssetName').dataset.assetId = button.dataset.proxySuggestionId; event.currentTarget.hidden = true; });
-  byId('v2RunProxyTool').addEventListener('click', async (event) => { const name = byId('v2ProxyAssetName').value.trim(); if (!name) return; event.currentTarget.disabled = true; const status = byId('v2ProxyStatus'); status.classList.remove('is-success', 'is-error'); status.textContent = localizedSettingsNotice('Generating...', 'Proxy üretiliyor...'); const payload = { assetName:name, assetId:byId('v2ProxyAssetName').dataset.assetId || undefined, mode:byId('v2ProxyAction').value, timecode:byId('v2ProxyTimecode').value.trim() }; try { const result = await api('/api/admin/proxy-tools/run', { method:'POST', body:JSON.stringify(payload) }); status.textContent = `${localizedSettingsNotice('Proxy generated', 'Proxy üretildi')}: ${result.assetTitle || result.assetId}`; status.classList.add('is-success'); } catch (error) { status.textContent = error.message; status.classList.add('is-error'); } finally { event.currentTarget.disabled = false; } });
+  byId('v2RunProxyTool').addEventListener('click', async (event) => {
+    const assetInput = byId('v2ProxyAssetName');
+    const name = assetInput.value.trim();
+    const mode = byId('v2ProxyAction').value;
+    const status = byId('v2ProxyStatus');
+    if (!name) return;
+    const payload = { assetName:name, assetId:assetInput.dataset.assetId || undefined, mode, timecode:byId('v2ProxyTimecode').value.trim() };
+    if (mode === 'replace_asset') {
+      const file = byId('v2ReplaceFile').files?.[0];
+      if (!canUseFullAdmin()) { status.textContent = localizedSettingsNotice('Full admin permission is required.', 'Bu işlem için tam yönetici yetkisi gerekir.'); status.classList.add('is-error'); return; }
+      if (!payload.assetId) { status.textContent = t('proxy_replace_asset_required'); status.classList.add('is-error'); return; }
+      if (!file) { status.textContent = t('proxy_replace_file_required'); status.classList.add('is-error'); return; }
+      if (!global.confirm(t('proxy_replace_confirm'))) return;
+      try {
+        payload.fileName = file.name;
+        payload.mimeType = file.type;
+        payload.fileBase64 = await v2FileToBase64(file);
+      } catch (error) { status.textContent = error.message; status.classList.add('is-error'); return; }
+      payload.generateThumbnail = byId('v2ReplaceGenerateThumbnail').checked;
+      payload.generatePreview = byId('v2ReplaceGeneratePreview').checked;
+    }
+    event.currentTarget.disabled = true;
+    status.classList.remove('is-success', 'is-error');
+    status.textContent = mode === 'replace_asset' ? localizedSettingsNotice('Replacing asset file...', 'Varlık dosyası değiştiriliyor...') : localizedSettingsNotice('Generating...', 'Üretiliyor...');
+    try {
+      const result = await api('/api/admin/proxy-tools/run', { method:'POST', body:JSON.stringify(payload) });
+      const message = mode === 'replace_asset' ? t('proxy_replace_complete') : localizedSettingsNotice('Action completed', 'İşlem tamamlandı');
+      status.textContent = `${message}: ${result.assetTitle || result.assetId}`;
+      status.classList.add('is-success');
+      if (mode === 'replace_asset') byId('v2ReplaceFile').value = '';
+    } catch (error) { status.textContent = error.message; status.classList.add('is-error'); }
+    finally { event.currentTarget.disabled = false; }
+  });
   byId('v2RefreshIdentity').addEventListener('click', () => Promise.all([loadV2Identity(), loadV2GroupAdmins()]).catch((error) => settingsMessage(error.message)));
   byId('v2IdentityGroups').addEventListener('click', (event) => {
     const button = event.target.closest('[data-identity-group-id]');
