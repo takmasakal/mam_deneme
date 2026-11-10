@@ -2974,12 +2974,14 @@ app.patch('/api/admin/identity/session-settings', async (req, res) => {
       targetTitle: 'Authentication session settings',
       details: {
         authSession: saved.authSession,
-        realms: applied.realms
+        realms: applied.realms,
+        verifiedRealms: applied.verifiedRealms || []
       }
     });
     return res.json({
       authSession: saved.authSession,
-      realms: applied.realms
+      realms: applied.realms,
+      verifiedRealms: applied.verifiedRealms || []
     });
   } catch (error) {
     return res.status(500).json({ error: error?.message || 'Failed to save authentication session settings' });

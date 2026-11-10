@@ -218,7 +218,7 @@
     'OCR Defaults':'OCR Varsayılanları','OCR Filters':'OCR Filtreleri','Advanced OCR mode default':'Gelişmiş OCR modu varsayılanı','Turkish offline correction default':'Türkçe çevrimdışı düzeltme varsayılanı','Blur filter default':'Bulanıklık filtresi varsayılanı','Ticker region mode default':'Kayan yazı bölge modu varsayılanı','Static overlay filter default':'Sabit kaplama filtresi varsayılanı','OCR Records':'OCR Kayıtları','Search OCR':'OCR Ara','Run Search':'Ara','Search':'Ara','Prev':'Önceki','Previous':'Önceki','Next':'Sonraki',
     'Subtitle Display Settings':'Altyazı Görüntüleme Ayarları','Subtitle Style':'Altyazı Stili','Use custom overlay':'Özel kaplama kullan','Bottom offset (px)':'Alt boşluk (px)','Font size (px)':'Yazı boyutu (px)','Text color':'Metin rengi','Background color':'Arka plan rengi','Background opacity':'Arka plan saydamlığı','Left/right padding (px)':'Sol/sağ iç boşluk (px)','Max width (%)':'En fazla genişlik (%)','Custom overlay applies the complete style and match-highlighting configuration.':'Özel kaplama, tüm stil ve eşleşme vurgulama ayarlarını uygular.','Subtitle Records':'Altyazı Kayıtları','Search Subtitle':'Altyazı Ara','Delete file too':'Dosyayı da sil','Combined Subtitle + OCR Search':'Birleşik Altyazı + OCR Araması','Search Query':'Arama Sorgusu','Limit':'Sınır',
     'Backup Settings':'Yedekleme Ayarları','Schedule':'Zamanlama','Enable daily backup':'Günlük yedeklemeyi etkinleştir','Backup directory':'Yedekleme dizini','Daily hour':'Günlük saat','Retention (days)':'Saklama süresi (gün)','Contents':'İçerik','MAM PostgreSQL dump':'MAM PostgreSQL dökümü','Keycloak PostgreSQL dump':'Keycloak PostgreSQL dökümü','Uploads archive (.tar.gz)':'Yüklemeler arşivi (.tar.gz)','Uploads incremental backup (restic)':'Yüklemelerin artımlı yedeği (restic)','Restic repository':'Restic deposu','Daily snapshots':'Günlük anlık görüntüler','Weekly snapshots':'Haftalık anlık görüntüler','Monthly snapshots':'Aylık anlık görüntüler','Run Backup Now':'Şimdi Yedekle','Permission Export / Import':'Yetki Dışa / İçe Aktarma','Asset rights':'Varlık yetkileri','User and group rights':'Kullanıcı ve grup yetkileri','Export':'Dışa Aktar','Import':'İçe Aktar','Delete':'Sil',
-    'Login Session Settings':'Oturum Açma Ayarları','Allow remember me':'Beni hatırla seçeneğine izin ver','Idle timeout (minutes)':'Boşta kalma süresi (dakika)','Maximum session (hours)':'En uzun oturum (saat)','Client idle timeout (minutes)':'İstemci boşta kalma süresi (dakika)','Client maximum session (hours)':'İstemci en uzun oturumu (saat)','Save Login Settings':'Oturum Ayarlarını Kaydet','Identity Overview':'Kimlik Genel Bakışı','Refresh':'Yenile','Search users':'Kullanıcı ara','Groups':'Gruplar','Users':'Kullanıcılar','Source':'Kaynak','MAM-only groups':'Yalnızca MAM grupları','Group Administrators':'Grup Yöneticileri','Managed group':'Yönetilen grup','Manager username':'Yönetici kullanıcı adı','Scope':'Kapsam','Text administration':'Metin yönetimi','Add':'Ekle','User / Group Settings':'Kullanıcı / Grup Ayarları','User':'Kullanıcı','Group':'Grup','Page size':'Sayfa boyutu'
+    'Login Session Settings':'Oturum Açma Ayarları','Allow remember me':'Beni hatırla seçeneğine izin ver','Idle timeout (minutes)':'Boşta kalma süresi (dakika)','Maximum session (hours)':'En uzun oturum (saat)','Client idle timeout (minutes)':'İstemci boşta kalma süresi (dakika)','Client maximum session (hours)':'İstemci en uzun oturumu (saat)','Save Login Settings':'Oturum Ayarlarını Kaydet','Effective idle timeout is the lower of the SSO and client idle limits.':'Etkin boşta kalma süresi, SSO ve istemci boşta kalma değerlerinden düşük olanıdır.','Identity Overview':'Kimlik Genel Bakışı','Refresh':'Yenile','Search users':'Kullanıcı ara','Groups':'Gruplar','Users':'Kullanıcılar','Source':'Kaynak','MAM-only groups':'Yalnızca MAM grupları','Group Administrators':'Grup Yöneticileri','Managed group':'Yönetilen grup','Manager username':'Yönetici kullanıcı adı','Scope':'Kapsam','Text administration':'Metin yönetimi','Add':'Ekle','User / Group Settings':'Kullanıcı / Grup Ayarları','User':'Kullanıcı','Group':'Grup','Page size':'Sayfa boyutu'
   };
   const settingsTurkishPlaceholders = {'Type asset name':'Varlık adı yazın','asset name...':'varlık adı...','asset, label, file...':'varlık, etiket, dosya...','asset, label, language...':'varlık, etiket, dil...','Type query...':'Sorgu yazın...','username, name, email...':'kullanıcı adı, ad, e-posta...','Search user or group...':'Kullanıcı veya grup ara...'};
   settingsTurkishText['Token & OIDC'] = 'Belirteç ve OIDC';
@@ -1497,7 +1497,26 @@
   });
   byId('v2SessionSettingsForm').addEventListener('submit', async (event) => {
     event.preventDefault(); const form = event.currentTarget; const authSession = { rememberMe:form.elements.rememberMe.checked, ssoIdleMinutes:numberValue(form,'ssoIdleMinutes',30), ssoMaxHours:numberValue(form,'ssoMaxHours',8), clientIdleMinutes:numberValue(form,'clientIdleMinutes',30), clientMaxHours:numberValue(form,'clientMaxHours',8) };
-    try { const result = await api('/api/admin/identity/session-settings', { method:'PATCH', body:JSON.stringify({authSession}) }); const saved = result.authSession || authSession; Object.entries(saved).forEach(([name,value]) => setFormValue(form,name,value)); settingsMessage(localizedSettingsNotice('Login settings saved.', 'Oturum ayarları kaydedildi.')); } catch (error) { settingsMessage(error.message); }
+    const button = form.querySelector('button[type="submit"]');
+    const message = byId('v2SessionSettingsMessage');
+    const showSessionMessage = (text, state) => {
+      message.textContent = String(text || '');
+      message.className = `settings-save-message${state ? ` is-${state}` : ''}`;
+    };
+    button.disabled = true;
+    showSessionMessage(localizedSettingsNotice('Saving and verifying Keycloak settings…', 'Keycloak oturum ayarları kaydedilip doğrulanıyor…'), 'saving');
+    try {
+      const result = await api('/api/admin/identity/session-settings', { method:'PATCH', body:JSON.stringify({authSession}) });
+      const saved = result.authSession || authSession;
+      Object.entries(saved).forEach(([name,value]) => setFormValue(form,name,value));
+      const realms = Array.isArray(result.verifiedRealms) ? result.verifiedRealms.join(', ') : '';
+      const success = localizedSettingsNotice('Login settings saved and verified in Keycloak.', 'Oturum ayarları Keycloak’a kaydedildi ve doğrulandı.');
+      showSessionMessage(realms ? `${success} (${realms})` : success, 'success');
+    } catch (error) {
+      showSessionMessage(error.message, 'error');
+    } finally {
+      button.disabled = false;
+    }
   });
   byId('v2RotateToken').addEventListener('click', async () => { try { const result = await api('/api/admin/api-token/rotate', { method:'POST', body:'{}' }); setFormValue(byId('v2SettingsForm'),'apiToken',result.apiToken || ''); settingsMessage(localizedSettingsNotice('Token rotated.', 'Belirteç yenilendi.')); } catch (error) { settingsMessage(error.message); } });
   byId('v2CopyToken').addEventListener('click', async () => { const token = byId('v2SettingsForm').elements.apiToken.value.trim(); if (!token) return; await navigator.clipboard.writeText(token); settingsMessage(localizedSettingsNotice('Token copied.', 'Belirteç kopyalandı.')); });
