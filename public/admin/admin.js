@@ -264,6 +264,33 @@
     return body;
   }
 
+  function apiJsonWithUploadProgress(path, payload, onProgress) {
+    return new Promise((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open('POST', path, true);
+      request.withCredentials = true;
+      request.setRequestHeader('Content-Type', 'application/json');
+      request.upload.addEventListener('progress', (event) => {
+        if (event.lengthComputable && typeof onProgress === 'function') onProgress(event.loaded, event.total);
+      });
+      request.addEventListener('load', () => {
+        const contentType = request.getResponseHeader('content-type') || '';
+        let body = request.responseText || '';
+        if (contentType.includes('application/json')) {
+          try { body = JSON.parse(body); } catch { body = {}; }
+        }
+        if (request.status < 200 || request.status >= 300) {
+          reject(new Error(body?.error || body?.message || `Request failed (${request.status})`));
+          return;
+        }
+        resolve(body);
+      });
+      request.addEventListener('error', () => reject(new Error(localizedSettingsNotice('Network error while uploading the replacement file.', 'Yeni dosya yüklenirken ağ hatası oluştu.'))));
+      request.addEventListener('abort', () => reject(new Error(localizedSettingsNotice('Replacement file upload was cancelled.', 'Yeni dosya yüklemesi iptal edildi.'))));
+      request.send(JSON.stringify(payload));
+    });
+  }
+
   function renderRuntimeDiagnostics(payload = {}) {
     const activeUsers = Array.isArray(payload.activeUsers) ? payload.activeUsers : [];
     const errors = Array.isArray(payload.errors) ? payload.errors : [];
@@ -1522,6 +1549,8 @@
     if (!name) { status.textContent = localizedSettingsNotice('Enter an asset name and select a matching result.', 'Varlık adını yazıp eşleşen sonucu listeden seçin.'); status.classList.add('is-error'); return; }
     const payload = { assetName:name, assetId:assetInput.dataset.assetId || undefined, mode, timecode:byId('v2ProxyTimecode').value.trim() };
     let reportReplacementProgress = null;
+    let lastReplacementProgress = 10;
+    let lastReplacementProgressAt = Date.now();
     if (mode === 'replace_asset') {
       const file = byId('v2ReplaceFile').files?.[0];
       if (!canUseFullAdmin()) { status.textContent = localizedSettingsNotice('Full admin permission is required.', 'Bu işlem için tam yönetici yetkisi gerekir.'); status.classList.add('is-error'); return; }
@@ -1533,6 +1562,7 @@
       status.textContent = localizedSettingsNotice('Replacement process started. Preparing the file…', 'Dosya değiştirme işlemi başladı. Dosya hazırlanıyor…');
       const operationId = global.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const startedAt = new Date().toISOString();
+      lastReplacementProgressAt = Date.now();
       reportReplacementProgress = (details) => api('/api/admin/proxy-tools/run', { method:'POST', body:JSON.stringify({
         assetId: payload.assetId, assetName: name, mode:'replace_asset_progress', operationId, startedAt, fileName:file.name, ...details
       }) });
@@ -1558,7 +1588,18 @@
     }
     event.currentTarget.disabled = true;
     try {
-      const result = await api('/api/admin/proxy-tools/run', { method:'POST', body:JSON.stringify(payload) });
+      const result = mode === 'replace_asset'
+        ? await apiJsonWithUploadProgress('/api/admin/proxy-tools/run', payload, (loaded, total) => {
+          const fraction = total > 0 ? Math.max(0, Math.min(1, loaded / total)) : 0;
+          const progress = Math.min(45, 10 + Math.round(fraction * 35));
+          const now = Date.now();
+          if (progress >= lastReplacementProgress + 5 || progress >= 45 || now - lastReplacementProgressAt >= 1500) {
+            lastReplacementProgress = progress;
+            lastReplacementProgressAt = now;
+            reportReplacementProgress?.({ status:'running', progress, progressPhase:'uploading_file' }).catch(() => {});
+          }
+        })
+        : await api('/api/admin/proxy-tools/run', { method:'POST', body:JSON.stringify(payload) });
       const message = mode === 'replace_asset' ? t('proxy_replace_complete') : localizedSettingsNotice('Action completed', 'İşlem tamamlandı');
       status.textContent = `${message}: ${result.assetTitle || result.assetId}`;
       status.classList.add('is-success');
