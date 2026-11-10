@@ -1557,6 +1557,7 @@
   byId('v2ProxyAssetName').addEventListener('input', async (event) => { const q = event.target.value.trim(); const box = byId('v2ProxySuggestions'); event.target.dataset.assetId = ''; if (q.length < 3) { box.hidden = true; return; } try { const rows = await api(`/api/admin/assets/suggest?q=${encodeURIComponent(q)}&limit=8&includeTrash=${byId('v2ProxyIncludeTrash').checked ? '1' : '0'}`); box.innerHTML = rows.map((item) => `<button type="button" data-proxy-suggestion-id="${escapeHtml(item.id)}" data-proxy-suggestion-name="${escapeHtml(item.title || item.fileName || item.id)}">${escapeHtml(item.title || item.fileName || item.id)}</button>`).join(''); box.hidden = !rows.length; } catch { box.hidden = true; } });
   byId('v2ProxySuggestions').addEventListener('click', (event) => { const button = event.target.closest('[data-proxy-suggestion-id]'); if (!button) return; byId('v2ProxyAssetName').value = button.dataset.proxySuggestionName; byId('v2ProxyAssetName').dataset.assetId = button.dataset.proxySuggestionId; event.currentTarget.hidden = true; });
   byId('v2RunProxyTool').addEventListener('click', async (event) => {
+    const runButton = event.currentTarget;
     const assetInput = byId('v2ProxyAssetName');
     const name = assetInput.value.trim();
     const mode = byId('v2ProxyAction').value;
@@ -1572,7 +1573,7 @@
       if (!payload.assetId) { status.textContent = t('proxy_replace_asset_required'); status.classList.add('is-error'); return; }
       if (!file) { status.textContent = t('proxy_replace_file_required'); status.classList.add('is-error'); return; }
       if (!global.confirm(t('proxy_replace_confirm'))) return;
-      event.currentTarget.disabled = true;
+      runButton.disabled = true;
       status.classList.remove('is-success', 'is-error');
       status.textContent = localizedSettingsNotice('Replacement process started. Preparing the file…', 'Dosya değiştirme işlemi başladı. Dosya hazırlanıyor…');
       const operationId = global.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -1596,7 +1597,7 @@
         status.textContent = cancelled ? localizedSettingsNotice('Replacement cancelled.', 'Dosya değiştirme işlemi iptal edildi.') : `${localizedSettingsNotice('File replacement failed: ', 'Dosya değiştirme başarısız: ')}${error.message}`;
         status.classList.add(cancelled ? 'is-success' : 'is-error');
         activeReplacementCancellation = null;
-        event.currentTarget.disabled = false; return;
+        runButton.disabled = false; return;
       }
       payload.generateThumbnail = byId('v2ReplaceGenerateThumbnail').checked;
       payload.generatePreview = byId('v2ReplaceGeneratePreview').checked;
@@ -1605,7 +1606,7 @@
       status.classList.remove('is-success', 'is-error');
       status.textContent = localizedSettingsNotice('Generating…', 'Üretiliyor…');
     }
-    event.currentTarget.disabled = true;
+    runButton.disabled = true;
     try {
       const result = mode === 'replace_asset'
         ? await apiJsonWithUploadProgress('/api/admin/proxy-tools/run', payload, (loaded, total) => {
@@ -1634,7 +1635,7 @@
         status.classList.add(cancelled ? 'is-success' : 'is-error');
       } else status.textContent = error.message;
     }
-    finally { if (mode === 'replace_asset') activeReplacementCancellation = null; event.currentTarget.disabled = false; }
+    finally { if (mode === 'replace_asset') activeReplacementCancellation = null; runButton.disabled = false; }
   });
   byId('v2RefreshIdentity').addEventListener('click', () => Promise.all([loadV2Identity(), loadV2GroupAdmins()]).catch((error) => settingsMessage(error.message)));
   byId('v2IdentityGroups').addEventListener('click', (event) => {
