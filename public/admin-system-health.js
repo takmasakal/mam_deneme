@@ -72,6 +72,7 @@
       if (normalized === 'photo_ocr') return t('health_photo_ocr_jobs');
       if (normalized === 'asset_upload') return t('health_asset_upload_jobs');
       if (normalized === 'asset_download') return t('health_asset_download_jobs');
+      if (normalized === 'asset_file_replace') return t('health_asset_file_replace_jobs');
       if (normalized === 'metadata_enrichment') return t('health_metadata_jobs');
       if (normalized === 'proxy') return t('health_proxy_jobs');
       return normalized || '-';
@@ -108,6 +109,7 @@
               ['photo_ocr', t('health_photo_ocr_jobs')],
               ['asset_upload', t('health_asset_upload_jobs')],
               ['asset_download', t('health_asset_download_jobs')],
+              ['asset_file_replace', t('health_asset_file_replace_jobs')],
               ['metadata_enrichment', t('health_metadata_jobs')],
               ['proxy', t('health_proxy_jobs')]
             ].map(([value, label]) => `<button type="button" class="mediaJobFilterOption${selectedValue === value ? ' is-selected' : ''}" data-filter-key="jobType" data-filter-value="${escapeHtml(value)}">${escapeHtml(label)}</button>`).join('')}
