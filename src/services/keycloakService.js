@@ -396,7 +396,8 @@ function createKeycloakService(deps = {}) {
     };
     const applied = [];
     for (const realmName of candidateRealms) {
-      const response = await fetchFn(`${internalUrl}/admin/realms/${encodeURIComponent(realmName)}`, {
+      const realmUrl = `${internalUrl}/admin/realms/${encodeURIComponent(realmName)}`;
+      const response = await fetchFn(realmUrl, {
         method: 'PUT',
         headers: {
           Authorization: `Bearer ${token}`,
@@ -416,7 +417,32 @@ function createKeycloakService(deps = {}) {
     if (!applied.length) {
       throw new Error('No Keycloak realm was updated');
     }
-    return { settings: normalized, realms: applied };
+
+    const verifiedRealms = [];
+    for (const realmName of applied) {
+      const response = await fetchFn(`${internalUrl}/admin/realms/${encodeURIComponent(realmName)}`, {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      if (!response.ok) {
+        const body = await response.text().catch(() => '');
+        throw new Error(body || `Could not verify session settings for realm ${realmName}`);
+      }
+      const realm = await response.json().catch(() => ({}));
+      const actual = {
+        rememberMe: Boolean(realm.rememberMe),
+        ssoSessionIdleTimeout: Number(realm.ssoSessionIdleTimeout),
+        ssoSessionMaxLifespan: Number(realm.ssoSessionMaxLifespan),
+        clientSessionIdleTimeout: Number(realm.clientSessionIdleTimeout),
+        clientSessionMaxLifespan: Number(realm.clientSessionMaxLifespan)
+      };
+      const mismatches = Object.entries(payload).filter(([key, expected]) => actual[key] !== expected);
+      if (mismatches.length) {
+        const details = mismatches.map(([key, expected]) => `${key}: expected ${expected}, got ${actual[key]}`).join('; ');
+        throw new Error(`Keycloak did not retain the requested session settings for realm ${realmName}: ${details}`);
+      }
+      verifiedRealms.push(realmName);
+    }
+    return { settings: normalized, realms: applied, verifiedRealms };
   }
 
   function flattenKeycloakGroups(rows, realmName, parentPath = '') {
