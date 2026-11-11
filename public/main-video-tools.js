@@ -430,7 +430,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
     if (key === 'en' || key === 'eng') return t('subtitle_lang_english');
     return key || 'tr';
   };
-  const getModel = () => modelSelect.value || 'small';
+  const getModel = () => modelSelect.value || 'large-v3-turbo';
   const getAudioStreamOptions = () => Array.isArray(asset.audioStreamOptions) ? asset.audioStreamOptions : [];
   const getSelectedAudioStream = () => {
     const value = String(audioStreamSelect.value || '').trim();

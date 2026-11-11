@@ -16,15 +16,11 @@ from transcribe_whisper import (
 )
 
 PARAKEET = "parakeet-tdt-0.6b-v3"
-QWEN = "qwen3-asr-0.6b"
 BUNDLES = {
     PARAKEET: "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
-    QWEN: "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
 }
 FILES = {
     PARAKEET: ("encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"),
-    QWEN: ("conv_frontend.onnx", "encoder.int8.onnx", "decoder.int8.onnx",
-           "tokenizer/vocab.json", "tokenizer/merges.txt", "tokenizer/tokenizer_config.json"),
 }
 PARAKEET_LANGS = frozenset("bg hr cs da nl en et fi fr de el hu it lv lt mt pl pt ro sk sl es sv ru uk".split())
 SAMPLE_RATE = 16000
@@ -97,15 +93,11 @@ def create_recognizer(model):
         "num_threads": threads,
         "provider": "cpu",
     }
-    if model == PARAKEET:
-        return sherpa_onnx.OfflineRecognizer.from_transducer(
-            **options, joiner=str(directory / "joiner.int8.onnx"),
-            tokens=str(directory / "tokens.txt"), model_type="nemo_transducer",
-        )
-    return sherpa_onnx.OfflineRecognizer.from_qwen3_asr(
-        **options, conv_frontend=str(directory / "conv_frontend.onnx"),
-        tokenizer=str(directory / "tokenizer"),
+    return sherpa_onnx.OfflineRecognizer.from_transducer(
+        **options, joiner=str(directory / "joiner.int8.onnx"),
+        tokens=str(directory / "tokens.txt"), model_type="nemo_transducer",
     )
+
 
 
 def progress(percent, phase):
@@ -139,7 +131,7 @@ def transcribe(args):
 
     lang = args.lang.lower().split("-")[0]
     if args.model == PARAKEET and lang not in PARAKEET_LANGS | {"", "auto", "und"}:
-        raise ValueError("Parakeet does not support the selected language. For Turkish, select Whisper or Qwen3-ASR.")
+        raise ValueError("Parakeet does not support the selected language. For Turkish, select Whisper.")
 
     progress(10, "model_loading")
     recognizer = create_recognizer(args.model)
