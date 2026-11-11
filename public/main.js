@@ -2678,7 +2678,7 @@ const detailVersionActionsModule = window.createMainDetailVersionActions({
   toggleFullscreenForElement,
   selectedImageVersionIds,
   previewMediaVersion: ({ asset, version, mediaUrl, isVideo: versionIsVideo, isAudio: versionIsAudio, mediaEl: previewMediaEl, host }) => {
-    let mediaEl = previewMediaEl || assetDetail.querySelector('#assetMediaEl, video, audio');
+    let mediaEl = previewMediaEl || host?.querySelector('#assetMediaEl');
     const expectedTag = versionIsVideo ? 'VIDEO' : versionIsAudio ? 'AUDIO' : '';
     if (!mediaUrl || !host) return false;
     let actualTag = String(mediaEl?.tagName || mediaEl?.localName || '').toUpperCase();
@@ -2714,6 +2714,9 @@ const detailVersionActionsModule = window.createMainDetailVersionActions({
       : mediaUrl;
     const previewAsset = {
       ...asset,
+      type: versionIsVideo ? 'video' : 'audio',
+      mimeType: String(version?.snapshotMimeType || version?.mimeType || (versionIsVideo ? 'video/mp4' : 'audio/mpeg')),
+      fileName: String(version?.snapshotFileName || version?.fileName || ''),
       defaultVersionId: versionId,
       subtitleUrl: String(selectedVersionSubtitle?.subtitleUrl || '').trim(),
       subtitleLang: String(selectedVersionSubtitle?.subtitleLang || '').trim(),
@@ -2724,8 +2727,10 @@ const detailVersionActionsModule = window.createMainDetailVersionActions({
       proxyUrl: versionIsVideo ? effectiveMediaUrl : asset.proxyUrl,
       thumbnailUrl: versionIsVideo ? posterUrl : asset.thumbnailUrl
     };
+    assetDetail.classList.toggle('video-detail-mode', versionIsVideo);
+    assetDetail.classList.toggle('audio-detail-mode', versionIsAudio);
+    panelDetail?.classList.toggle('panel-video-detail', versionIsVideo);
     if (versionIsVideo || !mediaEl || actualTag !== expectedTag) {
-      if (!versionIsVideo) return false;
       activePlayerCleanup?.();
       activePlayerCleanup = null;
       activeViewerLoadingCleanup?.();
@@ -2743,12 +2748,12 @@ const detailVersionActionsModule = window.createMainDetailVersionActions({
       });
       mediaEl = host.querySelector('#assetMediaEl');
       actualTag = String(mediaEl?.tagName || mediaEl?.localName || '').toUpperCase();
-      if (!mediaEl || actualTag !== 'VIDEO') return false;
-      assetDetail.classList.add('video-detail-mode');
-      panelDetail?.classList.add('panel-video-detail');
+      if (!mediaEl || actualTag !== expectedTag) return false;
       activeViewerLoadingCleanup = initMediaViewerLoadingStates(host);
-      activeDetailPinCleanup = initDetailVideoPin(assetDetail);
-      syncDetailHeaderTimecode(assetDetail);
+      if (versionIsVideo) {
+        activeDetailPinCleanup = initDetailVideoPin(assetDetail);
+        syncDetailHeaderTimecode(assetDetail);
+      }
     }
     activePlayerCleanup?.();
     activePlayerCleanup = null;
@@ -2776,7 +2781,10 @@ const detailVersionActionsModule = window.createMainDetailVersionActions({
     activePlayerCleanup = null;
     activeViewerLoadingCleanup?.();
     activeViewerLoadingCleanup = null;
-    assetDetail.classList.remove('video-detail-mode', 'audio-detail-mode');
+    activeDetailPinCleanup?.();
+    activeDetailPinCleanup = null;
+    clearDetailHeaderTimecode();
+    assetDetail.classList.remove('video-detail-mode', 'audio-detail-mode', 'detail-video-pinned');
     panelDetail?.classList.remove('panel-video-detail');
   },
   documentSearchControls,
