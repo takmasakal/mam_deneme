@@ -234,8 +234,7 @@ function createOfficeService(deps) {
       String(row.media_url || '').trim(),
       String(row.updated_at || row.created_at || '').trim(),
       String(row.file_hash || '').trim(),
-      configVersion,
-      saveSessionId
+      configVersion
     ].join('|');
   }
 
@@ -309,7 +308,8 @@ function createOfficeService(deps) {
       String(row.media_url || '').trim(),
       officeFileRevision,
       canEditOffice ? 'edit' : 'view',
-      configVersion
+      configVersion,
+      saveSessionId
     ].join('|');
     const officeDocumentKey = crypto.createHash('sha1').update(officeKeySeed).digest('hex');
     if (canEditOffice) {
