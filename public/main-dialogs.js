@@ -145,22 +145,47 @@ function openVersionEditDialog(initial) {
 function openOfficeLeaveDialog() {
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
-    overlay.className = 'clip-modal-backdrop';
+    const previouslyFocused = document.activeElement;
+    overlay.className = 'clip-modal-backdrop office-leave-backdrop';
     const tr = document.documentElement.lang === 'tr';
     overlay.innerHTML = `
-      <div class="clip-modal" role="dialog" aria-modal="true" aria-labelledby="officeLeaveQuestion">
-        <h4 id="officeLeaveQuestion">${tr ? 'Değişikliği kaydetmek istiyor musun?' : 'Do you want to save your changes?'}</h4>
-        <div class="clip-modal-actions">
-          <button type="button" data-choice="cancel">${tr ? 'Vazgeç' : 'Cancel'}</button>
-          <button type="button" data-choice="no">${tr ? 'Hayır' : 'No'}</button>
-          <button type="button" data-choice="yes">${tr ? 'Evet' : 'Yes'}</button>
+      <div class="clip-modal office-leave-modal" role="dialog" aria-modal="true" aria-labelledby="officeLeaveQuestion" aria-describedby="officeLeaveDescription">
+        <div class="office-leave-heading">
+          <span class="office-leave-icon" aria-hidden="true">!</span>
+          <h4 id="officeLeaveQuestion">${tr ? 'Kaydedilmemiş değişiklikler' : 'Unsaved changes'}</h4>
+        </div>
+        <p id="officeLeaveDescription">${tr ? 'Başka bir varlığı açmadan önce son düzenlemelerinizi yeni bir sürüm olarak kaydedebilir veya değişiklikleri silebilirsiniz.' : 'Save your latest edits as a version before opening another asset, or discard them.'}</p>
+        <div class="clip-modal-actions office-leave-actions">
+          <button type="button" class="office-leave-keep" data-choice="cancel">${tr ? 'Düzenlemeye devam et' : 'Keep editing'}</button>
+          <button type="button" class="office-leave-discard" data-choice="no">${tr ? 'Değişiklikleri at' : 'Discard changes'}</button>
+          <button type="button" class="office-leave-save" data-choice="yes">${tr ? 'Sürüm olarak kaydet' : 'Save as version'}</button>
         </div>
       </div>`;
-    overlay.addEventListener('click', (event) => {
-      const choice = event.target.closest('[data-choice]')?.dataset.choice;
-      if (!choice) return;
+    const close = (choice) => {
       overlay.remove();
+      previouslyFocused?.focus?.({ preventScroll: true });
       resolve(choice === 'cancel' ? null : choice === 'yes');
+    };
+    overlay.querySelectorAll('[data-choice]').forEach((button) => {
+      button.addEventListener('click', () => close(button.dataset.choice));
+    });
+    overlay.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        close('cancel');
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const buttons = Array.from(overlay.querySelectorAll('button:not(:disabled)'));
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     });
     document.body.appendChild(overlay);
     overlay.querySelector('[data-choice="cancel"]').focus();
