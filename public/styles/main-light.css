@@ -55,6 +55,20 @@ html[data-theme="light"] .office-leave-modal {
   box-shadow: 0 22px 60px rgba(22, 31, 45, 0.2);
 }
 
+html[data-theme="light"] .office-version-modal {
+  background: #ffffff;
+  border-color: var(--mam-light-border-strong);
+  box-shadow: 0 22px 60px rgba(22, 31, 45, 0.2);
+}
+
+html[data-theme="light"] .office-version-modal h4 { color: var(--mam-light-text); }
+html[data-theme="light"] .office-version-description,
+html[data-theme="light"] .office-version-modal label { color: var(--mam-light-muted); }
+html[data-theme="light"] .office-version-icon { background: #fff6e5; color: #9a6200; }
+html[data-theme="light"] .office-version-modal input { background: #f7f9fc; color: var(--mam-light-text); border-color: var(--mam-light-border-strong); }
+html[data-theme="light"] .office-version-cancel { background: #f3f5f8; color: #273247; border-color: #cfd6e3 !important; }
+html[data-theme="light"] .office-version-cancel:hover { background: #e8edf4; }
+
 html[data-theme="light"] .office-leave-modal h4 { color: var(--mam-light-text); }
 html[data-theme="light"] .office-leave-modal > p { color: var(--mam-light-muted); }
 html[data-theme="light"] .office-leave-icon { background: #fff6e5; color: #9a6200; }

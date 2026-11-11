@@ -90,24 +90,32 @@ function openClipEditorDialog(initial) {
 }
 
 function openVersionEditDialog(initial) {
+  const tr = document.documentElement.lang === 'tr';
   const title = initial.create
-    ? (document.documentElement.lang === 'tr' ? 'Versiyon oluştur' : 'Create version')
+    ? (tr ? 'Versiyon oluştur' : 'Create version')
     : initial.attachment ? 'Adını düzenle' : t('edit_version_name');
+  const description = tr
+    ? 'Bu sürüme açıklayıcı bir ad verin. Not eklemek isteğe bağlıdır.'
+    : 'Give this version a clear name. A note is optional.';
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
-    overlay.className = 'clip-modal-backdrop';
+    overlay.className = 'clip-modal-backdrop office-version-backdrop';
     overlay.innerHTML = `
-      <div class="clip-modal" role="dialog" aria-modal="true" aria-label="${escapeHtml(title)}">
-        <h4>${escapeHtml(title)}</h4>
+      <div class="clip-modal office-version-modal" role="dialog" aria-modal="true" aria-labelledby="versionEditorTitle" aria-describedby="versionEditorDescription">
+        <div class="office-version-heading">
+          <span class="office-version-icon" aria-hidden="true">${initial.create ? '+' : '✎'}</span>
+          <h4 id="versionEditorTitle">${escapeHtml(title)}</h4>
+        </div>
+        <p class="office-version-description" id="versionEditorDescription">${escapeHtml(description)}</p>
         <label>${escapeHtml(initial.attachment ? 'Dosya adı' : t('edit_version_name_prompt'))}
           <input id="versionEditorName" type="text" value="${escapeHtml(initial.label || '')}" />
         </label>
         <label>${escapeHtml(initial.attachment ? 'Not' : t('edit_version_note_prompt'))}
           <input id="versionEditorNote" type="text" value="${escapeHtml(initial.note || '')}" />
         </label>
-        <div class="clip-modal-actions">
-          <button type="button" id="versionEditorCancel">${escapeHtml(t('clip_editor_cancel'))}</button>
-          <button type="button" id="versionEditorSave">${escapeHtml(t('clip_editor_save'))}</button>
+        <div class="clip-modal-actions office-version-actions">
+          <button type="button" class="office-version-cancel" id="versionEditorCancel">${escapeHtml(t('clip_editor_cancel'))}</button>
+          <button type="button" class="office-version-save" id="versionEditorSave">${escapeHtml(t('clip_editor_save'))}</button>
         </div>
       </div>
     `;
