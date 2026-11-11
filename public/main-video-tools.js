@@ -400,6 +400,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   let subtitleSuggestItems = [];
   let subtitleSuggestActive = -1;
   let subtitleSuggestTimer = null;
+  const subtitleJobPollController = new AbortController();
   let subtitleFontSize = 24;
 
   try {
@@ -650,9 +651,16 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       .slice()
       .sort((a, b) => (Date.parse(a?.createdAt || '') || 0) - (Date.parse(b?.createdAt || '') || 0));
     const originalVersionId = String(asset.originalVersionId || versionRows[0]?.versionId || '').trim();
+    const sourceVersion = currentSourceVersionId();
+    const versionItems = items.filter((item) => !sourceVersion
+      || String(item.sourceVersionId || originalVersionId).trim() === sourceVersion);
+    const activeUrls = new Set(Object.values(activeByLang));
+    const selectedUrl = (versionItems.find((item) => item.subtitleUrl === asset.subtitleUrl)
+      || versionItems.find((item) => activeUrls.has(item.subtitleUrl))
+      || versionItems[versionItems.length - 1])?.subtitleUrl;
     itemsEl.innerHTML = items.map((item) => {
       const itemLanguage = languageKey(item.subtitleLang);
-      const active = activeByLang[itemLanguage] === item.subtitleUrl;
+      const active = selectedUrl === item.subtitleUrl;
       const sourceVersionId = String(item.sourceVersionId || originalVersionId).trim();
       const sourceVersionIndex = versionRows.findIndex((version) => String(version.versionId || '') === sourceVersionId);
       const versionColorIndex = sourceVersionIndex >= 0 ? sourceVersionIndex % versionColors.length : 0;
@@ -679,11 +687,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
         try {
           const result = await api(`/api/assets/${asset.id}/subtitles`, {
             method: 'PATCH',
-            body: JSON.stringify({
-              subtitleUrl,
-              label: selected.subtitleLabel,
-              lang: selected.subtitleLang
-            })
+            body: JSON.stringify({ subtitleUrl })
           });
           applyAssetFromApi(result.asset);
           applyTrack(asset.subtitleUrl, asset.subtitleLang, asset.subtitleLabel);
@@ -730,15 +734,18 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const pollSubtitleJob = async (jobId, maxMs = 3 * 60 * 60 * 1000, intervalMs = 2000) => {
     const started = Date.now();
-    while (Date.now() - started < maxMs) {
-      const job = await api(`/api/subtitle-jobs/${encodeURIComponent(jobId)}`);
+    const { signal } = subtitleJobPollController;
+    while (!signal.aborted && Date.now() - started < maxMs) {
+      const job = await api(`/api/subtitle-jobs/${encodeURIComponent(jobId)}`, { signal });
+      if (signal.aborted) return null;
       if (job.status === 'completed') return job;
-      if (job.status === 'failed') {
+      if (job.status === 'failed' || job.status === 'cancelled') {
         throw new Error(job.error || t('subtitle_job_failed'));
       }
       setStatus(`${t('subtitle_job_started')} (${job.status})`);
       await wait(intervalMs);
     }
+    if (signal.aborted) return null;
     throw new Error('Subtitle generation is still running. Please check again in a moment.');
   };
 
@@ -800,6 +807,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       });
       setStatus(t('subtitle_job_started'));
       const result = await pollSubtitleJob(queued.jobId);
+      if (!result) return;
       const warningText = String(result.warning || '').trim();
       applyAssetFromApi(result.asset);
       if (!asset.subtitleUrl) asset.subtitleUrl = result.subtitleUrl || '';
@@ -810,7 +818,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       const successText = `${t('subtitle_generate_success')} ${asset.subtitleLabel}`.trim();
       setStatus(warningText ? `${successText} (${warningText})` : successText);
     } catch (error) {
-      alert(String(error?.message || 'Subtitle generation failed'));
+      if (!subtitleJobPollController.signal.aborted) alert(String(error?.message || 'Subtitle generation failed'));
     } finally {
       setBusy(false);
     }
@@ -834,6 +842,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       });
       setStatus(t('subtitle_translate_started'));
       const result = await pollSubtitleJob(queued.jobId);
+      if (!result) return;
       if (String(result.warning || '').trim()) {
         alert(String(result.warning));
       }
@@ -845,7 +854,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       renderSubtitleItems();
       setStatus(`${t('subtitle_translate_success')} ${asset.subtitleLabel}`.trim());
     } catch (error) {
-      alert(String(error?.message || t('subtitle_translate_failed')));
+      if (!subtitleJobPollController.signal.aborted) alert(String(error?.message || t('subtitle_translate_failed')));
     } finally {
       setBusy(false);
     }
@@ -979,6 +988,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   applyTrackMode();
 
   return () => {
+    subtitleJobPollController.abort();
     renameBtn.removeEventListener('click', onRename);
     uploadBtn.removeEventListener('click', onUpload);
     generateBtn.removeEventListener('click', onGenerate);

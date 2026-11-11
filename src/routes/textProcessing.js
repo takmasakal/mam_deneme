@@ -969,11 +969,11 @@ function registerTextProcessingRoutes(app, deps) {
       const requestedUrl = String(req.body?.subtitleUrl || '').trim();
       const subtitleUrl = requestedUrl || String(dc.subtitleUrl || '').trim();
       if (!subtitleUrl) return res.status(400).json({ error: 'No subtitle found for this asset' });
-      const exists = items.some((item) => item.subtitleUrl === subtitleUrl);
-      if (!exists) return res.status(400).json({ error: 'Subtitle item not found' });
-  
-      const subtitleLang = normalizeSubtitleLang(req.body?.lang || dc.subtitleLang || 'tr');
-      const subtitleLabel = String(req.body?.label || dc.subtitleLabel || '').trim() || 'subtitle';
+      const selected = items.find((item) => item.subtitleUrl === subtitleUrl);
+      if (!selected) return res.status(400).json({ error: 'Subtitle item not found' });
+
+      const subtitleLang = normalizeSubtitleLang(req.body?.lang || selected.subtitleLang || 'tr');
+      const subtitleLabel = String(req.body?.label || selected.subtitleLabel || '').trim() || 'subtitle';
       const updatedItems = items.map((item) => {
         if (item.subtitleUrl !== subtitleUrl) return item;
         return {
@@ -1004,32 +1004,32 @@ function registerTextProcessingRoutes(app, deps) {
         [req.params.id, JSON.stringify(updatedDc), new Date().toISOString()]
       );
       const updatedRow = updatedResult.rows[0];
-      // Activating or renaming a subtitle does not change its cues. Rebuilding the
-      // complete cue index here makes this lightweight PATCH wait on thousands of
-      // sequential inserts. Only keep the indexed language in sync.
-      try {
-        await pool.query(
-          `
-            UPDATE subtitle_tracks
-            SET lang = $3,
-                updated_at = NOW()
-            WHERE asset_id = $1
-              AND subtitle_url = $2
-          `,
-          [req.params.id, subtitleUrl, subtitleLang]
-        );
-        await pool.query(
-          `
-            UPDATE asset_subtitle_cues
-            SET lang = $3
-            WHERE subtitle_track_id = (
-              SELECT id FROM subtitle_tracks
-              WHERE asset_id = $1 AND subtitle_url = $2
-            )
-          `,
-          [req.params.id, subtitleUrl, subtitleLang]
-        );
-      } catch (_error) {}
+      // Activating or renaming a track does not change its indexed language.
+      if (subtitleLang !== normalizeSubtitleLang(selected.subtitleLang)) {
+        try {
+          await pool.query(
+            `
+              UPDATE subtitle_tracks
+              SET lang = $3,
+                  updated_at = NOW()
+              WHERE asset_id = $1
+                AND subtitle_url = $2
+            `,
+            [req.params.id, subtitleUrl, subtitleLang]
+          );
+          await pool.query(
+            `
+              UPDATE asset_subtitle_cues
+              SET lang = $3
+              WHERE subtitle_track_id = (
+                SELECT id FROM subtitle_tracks
+                WHERE asset_id = $1 AND subtitle_url = $2
+              )
+            `,
+            [req.params.id, subtitleUrl, subtitleLang]
+          );
+        } catch (_error) {}
+      }
       return res.json({
         subtitleUrl,
         subtitleLang,
