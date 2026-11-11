@@ -53,9 +53,7 @@ function registerOfficeRoutes(app, deps) {
           editLock = lockResult.lock || null;
         }
       }
-      const effective = canEditOffice
-        ? { ...loaded.accessContext, canEditOffice: true }
-        : loaded.accessContext;
+      const effective = { ...loaded.accessContext, canEditOffice };
       const payload = await officeService.buildOnlyOfficeConfig({
         row,
         effective,
@@ -111,24 +109,65 @@ function registerOfficeRoutes(app, deps) {
     }
   });
 
+  async function handleOfficeSave(req, res) {
+    try {
+      const assetId = req.params.id;
+      const loaded = await loadVisibleAssetRow(req, assetId);
+      if (loaded.status !== 200) return res.status(loaded.status).json({ error: loaded.error });
+      if (!assetAccessService.canEditAssetOffice(loaded.row, loaded.accessContext)) {
+        return res.status(403).json({ error: 'Office editing permission required' });
+      }
+      const username = String(loaded.accessContext.username || loaded.accessContext.email || '');
+      const session = officeService.getOfficeSaveSession(String(req.query.session || ''), assetId, username);
+      if (!session) return res.status(409).json({ error: 'Reopen the Office editor to start a new editing session.' });
+      if (req.method === 'GET') {
+        const { id, failed } = session.pending || {};
+        return res.json({ id, failed });
+      }
+      const lock = await assetEditLockService?.assertWritable(req, assetId);
+      if (lock && !lock.ok) return assetEditLockService.sendLocked(res, lock);
+      if (session.saving) return res.status(409).json({ error: 'An Office version is already being saved.' });
+      if (req.body?.prepare === true) {
+        await officeService.requestOnlyofficeSave(session);
+        return res.json({ ok: true });
+      }
+      const pending = session.pending;
+      const label = String(req.body?.label || '').trim().slice(0, 200);
+      const note = String(req.body?.note || '').trim().slice(0, 500);
+      if (!label || !pending || pending.failed || pending.id !== req.body?.id) {
+        return res.status(409).json({ error: 'The requested document snapshot is no longer available.' });
+      }
+      session.saving = true;
+      try {
+        const result = await officeService.saveOnlyofficeCallbackVersion(assetId, pending.body, {
+          label, note, expectedMediaUrl: session.mediaUrl
+        });
+        if (result.error) return res.status(502).json({ error: result.error });
+        if (result.saved) session.mediaUrl = result.mediaUrl;
+        if (session.pending === pending) session.pending = null;
+        return res.json({ saved: result.saved, unchanged: result.unchanged });
+      } finally {
+        session.saving = false;
+      }
+    } catch (error) {
+      return res.status(error.statusCode || 500).json({ error: error.statusCode ? error.message : 'Office version could not be saved.' });
+    }
+  }
+
+  app.get('/api/assets/:id/office-save', handleOfficeSave);
+  app.post('/api/assets/:id/office-save', handleOfficeSave);
+
   app.post('/api/assets/:id/office-callback', express.json({ limit: '10mb' }), async (req, res) => {
     try {
       const assetId = String(req.params.id || '').trim();
       if (!assetId) return res.json({ error: 0 });
-      const result = await officeService.saveOnlyofficeCallbackVersion(assetId, req.body || {});
-      if ([2, 4].includes(Number(req.body?.status || 0))) {
-        await assetEditLockService?.releaseAsset(assetId).catch(() => {});
+      const session = officeService.getOfficeSaveSession(String(req.query.saveSession || ''), assetId);
+      if (session && req.body?.key === session.key) {
+        officeService.stageOnlyofficeSave(session, req.body);
+        if ([2, 4].includes(Number(req.body?.status))) {
+          await assetEditLockService?.releaseAsset(assetId).catch(() => {});
+        }
       }
-      console.log(JSON.stringify({
-        event: 'onlyoffice-callback',
-        assetId,
-        status: Number(req.body?.status || 0),
-        saved: Boolean(result.saved),
-        unchanged: Boolean(result.unchanged),
-        ignored: Boolean(result.ignored),
-        versionId: String(result.versionId || ''),
-        error: String(result.error || '')
-      }));
       return res.json({ error: 0 });
     } catch (error) {
       console.error('ONLYOFFICE callback save failed', {

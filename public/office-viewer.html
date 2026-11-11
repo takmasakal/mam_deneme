@@ -131,7 +131,124 @@
       }, 60000);
     }
 
-    window.addEventListener('beforeunload', releaseEditLock);
+    let editRevision = 0;
+    let savedRevision = 0;
+    let changesSending = false;
+    let busy = false;
+    let checkingSnapshot = false;
+    let seenSnapshotId = '';
+    let lastSnapshotRevision = -1;
+    let saveUrl = '';
+
+    const localize = (tr, en) => lang === 'tr' ? tr : en;
+    const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const hasUnsavedChanges = () => editRevision !== savedRevision;
+
+    async function officeSaveRequest(body) {
+      const response = await fetch(saveUrl, body ? {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(60000)
+      } : { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      return result;
+    }
+
+    function askToNameVersion() {
+      if (typeof parent.openVersionEditDialog === 'function') {
+        return parent.openVersionEditDialog({ create: true });
+      }
+      const label = window.prompt(localize('Versiyon adı', 'Version name'));
+      return label?.trim() ? { label: label.trim(), note: '' } : null;
+    }
+
+    async function saveSnapshot(snapshot, version, revision) {
+      if (snapshot.failed) throw new Error(localize('Belge kayda hazırlanamadı.', 'The document could not be prepared for saving.'));
+      const result = await officeSaveRequest({ id: snapshot.id, label: version.label, note: version.note });
+      savedRevision = revision;
+      if (result.saved && parent !== window) {
+        window.frameElement?.dispatchEvent(new Event('office-version-saved'));
+      }
+    }
+
+    async function checkManualSave() {
+      if (busy || checkingSnapshot || !hasUnsavedChanges()) return;
+      checkingSnapshot = true;
+      let handlingSnapshot = false;
+      try {
+        const snapshot = await officeSaveRequest();
+        if (busy) return;
+        if (!snapshot.id || snapshot.id === seenSnapshotId) return;
+        busy = true;
+        handlingSnapshot = true;
+        seenSnapshotId = snapshot.id;
+        lastSnapshotRevision = editRevision;
+        if (snapshot.failed) throw new Error(localize('Belge kayda hazırlanamadı.', 'The document could not be prepared for saving.'));
+        const revision = editRevision;
+        const version = await askToNameVersion();
+        if (version) await saveSnapshot(snapshot, version, revision);
+      } catch (error) {
+        if (handlingSnapshot) window.alert(error.message);
+      } finally {
+        checkingSnapshot = false;
+        if (handlingSnapshot) busy = false;
+      }
+    }
+
+    window.hasUnsavedOfficeChanges = hasUnsavedChanges;
+    window.confirmOfficeLeave = async () => {
+      if (busy) return false;
+      if (!hasUnsavedChanges()) return true;
+      busy = true;
+      try {
+        const choice = typeof parent.openOfficeLeaveDialog === 'function'
+          ? await parent.openOfficeLeaveDialog()
+          : window.confirm(localize('Değişikliği kaydetmek istiyor musun?', 'Do you want to save your changes?'));
+        if (choice === null) return false;
+        if (!choice) {
+          savedRevision = editRevision;
+          return true;
+        }
+        const version = await askToNameVersion();
+        if (!version) return false;
+        for (let attempt = 0; changesSending && attempt < 30; attempt++) await delay(500);
+        if (changesSending) throw new Error(localize('Belge değişiklikleri hâlâ gönderiliyor.', 'Document changes are still being sent.'));
+        const revision = editRevision;
+        if (lastSnapshotRevision === revision) {
+          const snapshot = await officeSaveRequest();
+          if (snapshot.id === seenSnapshotId && !snapshot.failed) {
+            await saveSnapshot(snapshot, version, revision);
+            return !hasUnsavedChanges();
+          }
+        }
+        await officeSaveRequest({ prepare: true });
+        for (let attempt = 0; attempt < 60; attempt++) {
+          const snapshot = await officeSaveRequest();
+          if (snapshot.id) {
+            seenSnapshotId = snapshot.id;
+            await saveSnapshot(snapshot, version, revision);
+            return !hasUnsavedChanges();
+          }
+          await delay(500);
+        }
+        throw new Error(localize('Belgeyi hazırlama süresi doldu.', 'Preparing the document timed out.'));
+      } catch (error) {
+        window.alert(error.message);
+        return false;
+      } finally {
+        busy = false;
+      }
+    };
+
+    window.addEventListener('beforeunload', (event) => {
+      if (hasUnsavedChanges()) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    });
+    window.addEventListener('pagehide', releaseEditLock);
 
     async function boot() {
       if (!assetId) {
@@ -157,6 +274,17 @@
           if (!window.DocsAPI || !window.DocsAPI.DocEditor) {
             showError('ONLYOFFICE DocsAPI yüklenemedi.');
             return;
+          }
+          if (payload.saveSessionId) {
+            saveUrl = `/api/assets/${encodeURIComponent(assetId)}/office-save?session=${encodeURIComponent(payload.saveSessionId)}`;
+            payload.config.events = {
+              ...payload.config.events,
+              onDocumentStateChange(event) {
+                changesSending = event.data === true;
+                if (changesSending) editRevision += 1;
+              }
+            };
+            setInterval(checkManualSave, 1500);
           }
           window.docEditor = new window.DocsAPI.DocEditor('officeEditor', payload.config);
         };
