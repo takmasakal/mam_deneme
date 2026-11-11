@@ -7,7 +7,7 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends libheif-examples \
   && rm -rf /var/lib/apt/lists/*
 
-RUN pip3 install --no-cache-dir --break-system-packages 'psycopg[binary]>=3.2,<4'
+RUN pip3 install --no-cache-dir --break-system-packages 'psycopg[binary]>=3.2,<4' sherpa-onnx==1.13.7
 
 COPY package*.json ./
 RUN npm ci --omit=dev \

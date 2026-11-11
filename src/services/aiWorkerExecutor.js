@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const { PROCESSING_TASKS } = require('./processingJobContract');
+const { subtitleBackendForModel, subtitleTranscriptionScript } = require('./subtitleModelRuntime');
 
 function parseJsonObject(value) {
   const text = String(value || '').replace(/^\s*```(?:json)?\s*/i, '').replace(/\s*```\s*$/i, '').trim();
@@ -127,8 +128,8 @@ function createAiWorkerExecutor(options = {}) {
       const content = fs.readFileSync(outputPath, 'utf8');
       return { output: job.output, result: { model, backend: 'marian', cueCount: (content.match(/-->/g) || []).length } };
     }
-    const backend = String(job.options.backend || 'whisper').trim().toLowerCase() === 'whisperx' ? 'whisperx' : 'whisper';
-    const script = path.join(scriptsDir, backend === 'whisperx' ? 'transcribe_whisperx.py' : 'transcribe_whisper.py');
+    const backend = subtitleBackendForModel(model, job.options.backend);
+    const script = path.join(scriptsDir, subtitleTranscriptionScript(backend));
     const args = [script, '--input', inputPath, '--output', outputPath, '--model', model];
     const lang = String(job.options.lang || '').trim(); if (lang) args.push('--lang', lang);
     await runner('python3', args, { signal: context.signal, onProgress: context.onProgress, env: options.env });
