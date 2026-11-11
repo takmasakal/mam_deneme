@@ -81,7 +81,7 @@ FROM deps
 
 WORKDIR /app
 
-RUN pip3 install --no-cache-dir --break-system-packages 'psycopg[binary]>=3.2,<4'
+RUN pip3 install --no-cache-dir --break-system-packages 'psycopg[binary]>=3.2,<4' sherpa-onnx==1.13.7
 
 COPY package*.json ./
 RUN --mount=type=cache,target=/root/.npm,sharing=locked \

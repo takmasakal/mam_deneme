@@ -430,7 +430,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
     if (key === 'en' || key === 'eng') return t('subtitle_lang_english');
     return key || 'tr';
   };
-  const getModel = () => 'small';
+  const getModel = () => modelSelect.value || 'small';
   const getAudioStreamOptions = () => Array.isArray(asset.audioStreamOptions) ? asset.audioStreamOptions : [];
   const getSelectedAudioStream = () => {
     const value = String(audioStreamSelect.value || '').trim();
@@ -782,13 +782,14 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   const onGenerate = async () => {
     setBusy(true);
     try {
-      const requestedLabel = String(labelInput.value || '').trim() || 'auto-whisper';
+      const model = getModel();
+      const requestedLabel = String(labelInput.value || '').trim() || (model === 'small' ? 'auto-whisper' : model);
       const queued = await api(`/api/assets/${asset.id}/subtitles/generate`, {
         method: 'POST',
         body: JSON.stringify({
           lang: getLang(),
           label: requestedLabel,
-          model: getModel(),
+          model,
           useWhisperX: false,
           turkishAiCorrect: String(getLang() || '').toLowerCase().startsWith('tr'),
           useZemberekLexicon: String(getLang() || '').toLowerCase().startsWith('tr') && Boolean(zemberekCheck.checked),

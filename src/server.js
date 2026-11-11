@@ -25,6 +25,7 @@ const { createImageDerivativeService } = require('./services/imageDerivativeServ
 const { createMetadataEnrichmentService } = require('./services/metadataEnrichmentService');
 const { createMediaToolService } = require('./services/mediaToolService');
 const { createAiExecutionService } = require('./services/aiExecutionService');
+const { subtitleBackendForModel, subtitleTranscriptionScript } = require('./services/subtitleModelRuntime');
 const { createMediaOperationsService } = require('./services/mediaOperationsService');
 const { createProcessingJob, PROCESSING_TASKS } = require('./services/processingJobContract');
 const { createProcessingStorageService } = require('./services/processingStorageService');
@@ -983,6 +984,7 @@ function normalizeSubtitleLang(value) {
 function normalizeSubtitleBackend(value) {
   const raw = String(value || '').trim().toLowerCase();
   if (raw === 'translate' || raw === 'translation' || raw === 'marian') return 'translate';
+  if (raw === 'sherpa-onnx') return raw;
   return raw === 'whisperx' ? 'whisperx' : 'whisper';
 }
 
@@ -4209,12 +4211,10 @@ function buildEmptySubtitleError(job = {}) {
 }
 
 async function transcribeMediaToVtt(inputPath, outputPath, options = {}) {
-  const backend = normalizeSubtitleBackend(options.backend || options.subtitleBackend || (options.useWhisperX ? 'whisperx' : 'whisper'));
-  const scriptPath = backend === 'whisperx'
-    ? path.join(__dirname, 'transcribe_whisperx.py')
-    : path.join(__dirname, 'transcribe_whisper.py');
-  const lang = String(options.lang || '').trim().toLowerCase();
   const model = normalizeSubtitleModel(options.model || WHISPER_MODEL || 'small');
+  const backend = subtitleBackendForModel(model, options.backend || options.subtitleBackend || (options.useWhisperX ? 'whisperx' : 'whisper'));
+  const scriptPath = path.join(__dirname, subtitleTranscriptionScript(backend));
+  const lang = String(options.lang || '').trim().toLowerCase();
   const audioStreamIndex = Number.isFinite(Number(options.audioStreamIndex)) ? Number(options.audioStreamIndex) : null;
   const audioChannelIndex = Number.isFinite(Number(options.audioChannelIndex)) ? Number(options.audioChannelIndex) : null;
   let preparedInputPath = inputPath;
@@ -5239,7 +5239,7 @@ function queueSubtitleGenerationJob(row, options = {}) {
   const audioChannelIndex = Number.isFinite(Number(options.audioChannelIndex)) ? Number(options.audioChannelIndex) : null;
   const sourceVersionId = String(options.sourceVersionId || '').trim();
   const requestedInputPath = String(options.inputPath || '').trim();
-  const requestedSubtitleBackend = normalizeSubtitleBackend(
+  const requestedSubtitleBackend = subtitleBackendForModel(model,
     options.subtitleBackend || (options.useWhisperX ? 'whisperx' : 'whisper')
   );
   const turkishAiCorrect = options.turkishAiCorrect == null
