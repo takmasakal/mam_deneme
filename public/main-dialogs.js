@@ -90,7 +90,9 @@ function openClipEditorDialog(initial) {
 }
 
 function openVersionEditDialog(initial) {
-  const title = initial.attachment ? 'Adını düzenle' : t('edit_version_name');
+  const title = initial.create
+    ? (document.documentElement.lang === 'tr' ? 'Versiyon oluştur' : 'Create version')
+    : initial.attachment ? 'Adını düzenle' : t('edit_version_name');
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'clip-modal-backdrop';
@@ -124,6 +126,11 @@ function openVersionEditDialog(initial) {
     const noteInput = overlay.querySelector('#versionEditorNote');
     overlay.querySelector('#versionEditorCancel')?.addEventListener('click', () => close(null));
     overlay.querySelector('#versionEditorSave')?.addEventListener('click', () => {
+      if (initial.create && !nameInput.value.trim()) {
+        nameInput.setCustomValidity(document.documentElement.lang === 'tr' ? 'Versiyon adını girin.' : 'Enter a version name.');
+        nameInput.reportValidity();
+        return;
+      }
       close({
         label: String(nameInput?.value || '').trim(),
         note: String(noteInput?.value || '').trim()
@@ -131,6 +138,32 @@ function openVersionEditDialog(initial) {
     });
     nameInput?.focus();
     nameInput?.select?.();
+    nameInput?.addEventListener('input', () => nameInput.setCustomValidity(''));
+  });
+}
+
+function openOfficeLeaveDialog() {
+  return new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.className = 'clip-modal-backdrop';
+    const tr = document.documentElement.lang === 'tr';
+    overlay.innerHTML = `
+      <div class="clip-modal" role="dialog" aria-modal="true" aria-labelledby="officeLeaveQuestion">
+        <h4 id="officeLeaveQuestion">${tr ? 'Değişikliği kaydetmek istiyor musun?' : 'Do you want to save your changes?'}</h4>
+        <div class="clip-modal-actions">
+          <button type="button" data-choice="cancel">${tr ? 'Vazgeç' : 'Cancel'}</button>
+          <button type="button" data-choice="no">${tr ? 'Hayır' : 'No'}</button>
+          <button type="button" data-choice="yes">${tr ? 'Evet' : 'Yes'}</button>
+        </div>
+      </div>`;
+    overlay.addEventListener('click', (event) => {
+      const choice = event.target.closest('[data-choice]')?.dataset.choice;
+      if (!choice) return;
+      overlay.remove();
+      resolve(choice === 'cancel' ? null : choice === 'yes');
+    });
+    document.body.appendChild(overlay);
+    overlay.querySelector('[data-choice="cancel"]').focus();
   });
 }
 
@@ -210,6 +243,7 @@ function openTimecodeJumpDialog(initialTc = '') {
       showUploadProxyDecisionModal,
       openClipEditorDialog,
       openVersionEditDialog,
+      openOfficeLeaveDialog,
       openVersionDeleteDialog,
       openTimecodeJumpDialog
     };

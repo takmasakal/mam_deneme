@@ -10,6 +10,17 @@ function createHttpError(statusCode, message) {
 }
 
 function createOfficeService(deps) {
+  const saveSessions = new Map();
+  const sessionTtl = 24 * 60 * 60 * 1000;
+
+  function getOfficeSaveSession(id, assetId, username) {
+    const session = saveSessions.get(id);
+    if (!session || session.expiresAt <= Date.now() || session.assetId !== assetId) return null;
+    if (username !== undefined && session.username !== username) return null;
+    session.expiresAt = Date.now() + sessionTtl;
+    return session;
+  }
+
   const {
     pool,
     onlyofficePublicUrl,
@@ -183,28 +194,26 @@ function createOfficeService(deps) {
   }
 
   async function downloadOnlyofficeEditedBuffer(rawUrl) {
-    const candidates = Array.from(new Set([
-      resolveOnlyofficeDownloadUrl(rawUrl),
-      String(rawUrl || '').trim()
-    ].filter(Boolean)));
+    const candidate = new URL(resolveOnlyofficeDownloadUrl(rawUrl));
+    if (candidate.origin !== new URL(onlyofficeInternalUrl).origin) {
+      throw createHttpError(502, 'Unexpected ONLYOFFICE download origin.');
+    }
     let lastError = null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
-      for (const candidate of candidates) {
-        try {
-          const response = await fetch(candidate);
-          if (!response.ok) {
-            lastError = new Error(`ONLYOFFICE download failed with ${response.status} for ${candidate}`);
-            continue;
-          }
-          const buffer = Buffer.from(await response.arrayBuffer());
-          if (!buffer.length) {
-            lastError = new Error(`ONLYOFFICE download returned an empty file for ${candidate}`);
-            continue;
-          }
-          return buffer;
-        } catch (error) {
-          lastError = error;
+      try {
+        const response = await fetch(candidate, { redirect: 'error', signal: AbortSignal.timeout(15000) });
+        if (!response.ok) {
+          lastError = new Error(`ONLYOFFICE download failed with ${response.status} for ${candidate}`);
+          continue;
         }
+        const buffer = Buffer.from(await response.arrayBuffer());
+        if (!buffer.length) {
+          lastError = new Error(`ONLYOFFICE download returned an empty file for ${candidate}`);
+          continue;
+        }
+        return buffer;
+      } catch (error) {
+        lastError = error;
       }
       if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 500));
     }
@@ -225,7 +234,8 @@ function createOfficeService(deps) {
       String(row.media_url || '').trim(),
       String(row.updated_at || row.created_at || '').trim(),
       String(row.file_hash || '').trim(),
-      configVersion
+      configVersion,
+      saveSessionId
     ].join('|');
   }
 
@@ -291,7 +301,8 @@ function createOfficeService(deps) {
 
     const documentToken = createOfficeDocumentToken(row);
     const documentUrl = `${appInternalUrl}/api/assets/${encodeURIComponent(String(row.id || '').trim())}/office-document?token=${encodeURIComponent(documentToken)}`;
-    const callbackUrl = `${appInternalUrl}/api/assets/${encodeURIComponent(String(row.id || '').trim())}/office-callback`;
+    let callbackUrl = `${appInternalUrl}/api/assets/${encodeURIComponent(String(row.id || '').trim())}/office-callback`;
+    const saveSessionId = canEditOffice ? crypto.randomUUID() : '';
     const officeKeySeed = [
       String(row.id || '').trim(),
       String(row.updated_at || row.created_at || '').trim(),
@@ -301,6 +312,19 @@ function createOfficeService(deps) {
       configVersion
     ].join('|');
     const officeDocumentKey = crypto.createHash('sha1').update(officeKeySeed).digest('hex');
+    if (canEditOffice) {
+      for (const [id, session] of saveSessions) {
+        if (session.expiresAt <= Date.now()) saveSessions.delete(id);
+      }
+      saveSessions.set(saveSessionId, {
+        assetId: String(row.id),
+        username: String(effective?.username || effective?.email || ''),
+        key: officeDocumentKey,
+        mediaUrl: row.media_url,
+        expiresAt: Date.now() + sessionTtl
+      });
+      callbackUrl += `?saveSession=${encodeURIComponent(saveSessionId)}`;
+    }
     const editorUserId = sanitizeOnlyOfficeUserId(effective?.username || effective?.email || row.owner || 'mam-user');
     const editorUserName = String(effective?.displayName || effective?.username || row.owner || 'MAM User').trim() || 'MAM User';
     console.log(JSON.stringify({
@@ -353,15 +377,45 @@ function createOfficeService(deps) {
     }
     return {
       onlyofficeUrl: onlyofficePublicUrl,
+      saveSessionId,
       config
     };
   }
 
-  async function saveOnlyofficeCallbackVersion(assetId, body) {
-    const callbackStatus = Number(body?.status || 0);
-    if (![2, 6].includes(callbackStatus)) {
-      return { saved: false, ignored: true, status: callbackStatus };
+  function stageOnlyofficeSave(session, body) {
+    const status = Number(body?.status);
+    const type = Number(body?.forcesavetype);
+    if (!session || body?.key !== session.key || ![6, 7].includes(status)) return false;
+    const manual = type === 1;
+    if (!manual && !(type === 0 && session.requestId && body.userdata === session.requestId)) return false;
+    session.requestId = null;
+    session.pending = { id: crypto.randomUUID(), body, failed: status === 7 || !body.url };
+    return true;
+  }
+
+  async function requestOnlyofficeSave(session) {
+    const requestId = crypto.randomUUID();
+    session.requestId = requestId;
+    session.pending = null;
+    try {
+      const url = new URL('/command', onlyofficeInternalUrl);
+      url.searchParams.set('shardkey', session.key);
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ c: 'forcesave', key: session.key, userdata: requestId }),
+        signal: AbortSignal.timeout(10000)
+      });
+      const result = await response.json();
+      if (!response.ok || result.error !== 0) throw createHttpError(502, 'ONLYOFFICE could not prepare the document.');
+    } catch (error) {
+      if (session.requestId === requestId) session.requestId = null;
+      throw error;
     }
+  }
+
+  async function saveOnlyofficeCallbackVersion(assetId, body, { label, note, expectedMediaUrl }) {
+    const callbackStatus = Number(body.status);
     const downloadUrl = String(body?.url || '').trim();
     if (!downloadUrl) {
       return { saved: false, error: 'missing-url', status: callbackStatus };
@@ -370,6 +424,7 @@ function createOfficeService(deps) {
     const assetResult = await pool.query('SELECT * FROM assets WHERE id = $1', [assetId]);
     const row = assetResult.rows[0];
     if (!row) return { saved: false, error: 'asset-not-found', status: callbackStatus };
+    if (row.media_url !== expectedMediaUrl) throw createHttpError(409, 'The document has changed. Reopen it before saving.');
     if (!isOfficeDocumentCandidate({ mimeType: row.mime_type, fileName: row.file_name })) {
       return { saved: false, error: 'not-office', status: callbackStatus };
     }
@@ -396,12 +451,10 @@ function createOfficeService(deps) {
 
     const nowIso = new Date().toISOString();
     const actor = getOnlyofficeCallbackActor(body, row.owner || 'onlyoffice');
-    const countResult = await pool.query('SELECT COUNT(*)::int AS c FROM asset_versions WHERE asset_id = $1', [assetId]);
-    const nextVersion = Number(countResult.rows?.[0]?.c || 0) + 1;
     const version = {
       versionId: nanoid(),
-      label: `Office Edit ${nextVersion}`,
-      note: `Saved from ONLYOFFICE by ${actor}`,
+      label,
+      note,
       snapshot: {
         snapshotMediaUrl: mediaUrl,
         snapshotSourcePath: absPath,
@@ -414,14 +467,20 @@ function createOfficeService(deps) {
       createdAt: nowIso
     };
 
-    await pool.query('BEGIN');
+    let client;
     try {
-      const originalExists = await pool.query(
+      client = await pool.connect();
+      await client.query('BEGIN');
+      const current = await client.query('SELECT media_url FROM assets WHERE id = $1 FOR UPDATE', [assetId]);
+      if (current.rows[0]?.media_url !== expectedMediaUrl) {
+        throw createHttpError(409, 'The document has changed. Reopen it before saving.');
+      }
+      const originalExists = await client.query(
         `SELECT 1 FROM asset_versions WHERE asset_id = $1 AND action_type = 'office_original' LIMIT 1`,
         [assetId]
       );
       if (!originalExists.rowCount) {
-        await pool.query(
+        await client.query(
           `
             INSERT INTO asset_versions (
               version_id, asset_id, label, note,
@@ -448,7 +507,7 @@ function createOfficeService(deps) {
         );
       }
 
-      await pool.query(
+      await client.query(
         `
           INSERT INTO asset_versions (
             version_id, asset_id, label, note,
@@ -464,7 +523,7 @@ function createOfficeService(deps) {
           version.createdAt
         ]
       );
-      await pool.query(
+      await client.query(
         `
           UPDATE assets
           SET media_url = $2,
@@ -478,11 +537,13 @@ function createOfficeService(deps) {
         `,
         [assetId, mediaUrl, absPath, nextFileName, nextMimeType, editedHash, nowIso]
       );
-      await pool.query('COMMIT');
+      await client.query('COMMIT');
     } catch (error) {
-      await pool.query('ROLLBACK');
+      await client?.query('ROLLBACK').catch(() => {});
       try { if (fs.existsSync(absPath)) fs.unlinkSync(absPath); } catch (_cleanupError) {}
       throw error;
+    } finally {
+      client?.release();
     }
 
     await indexAssetToElastic(assetId).catch(() => {});
@@ -493,6 +554,9 @@ function createOfficeService(deps) {
       buildOnlyOfficeConfig,
       ensureOfficePreviewPdf,
       saveOnlyofficeCallbackVersion,
+      getOfficeSaveSession,
+      stageOnlyofficeSave,
+      requestOnlyofficeSave,
       isValidOfficeDocumentToken,
       getOnlyOfficeDocumentType,
     normalizeDocxForOnlyOfficeEdit

@@ -490,7 +490,7 @@ function mediaViewer(asset, options = {}) {
     const viewerSrc = isOfficeDocument(asset)
       ? (currentOfficeEditorProvider === 'libreoffice'
         ? `/pdf-viewer.html?file=${encodeURIComponent(`/api/assets/${encodeURIComponent(asset.id)}/libreoffice-preview.pdf`)}&assetId=${encodeURIComponent(asset.id)}&lang=${encodeURIComponent(currentLang)}&pdfAdvanced=0&provider=libreoffice`
-        : `/office-viewer.html?assetId=${encodeURIComponent(asset.id)}&lang=${encodeURIComponent(currentLang)}&v=oo-save-v9`)
+        : `/office-viewer.html?assetId=${encodeURIComponent(asset.id)}&lang=${encodeURIComponent(currentLang)}&v=oo-named-save-v1`)
       : `/pdf-viewer.html?file=${encodeURIComponent(String(asset.mediaUrl || '').split('#')[0])}&assetId=${encodeURIComponent(asset.id)}&lang=${encodeURIComponent(currentLang)}&pdfAdvanced=${(currentUserCanUsePdfAdvancedTools || (asset.canEditAssetPdf ?? asset.canEditAsset)) ? '1' : '0'}`;
     return `
       <div class="viewer-resizable" data-viewer-loading="document">

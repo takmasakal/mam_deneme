@@ -2927,7 +2927,28 @@ function openPhotoOcrDialog(asset, options = {}) {
   });
 }
 
+function openOfficeLeaveDialog() {
+  return dialogsModule.openOfficeLeaveDialog();
+}
+
+function currentOfficeFrame() {
+  const frame = assetDetail.querySelector('#docViewerFrame');
+  return frame?.getAttribute('src')?.startsWith('/office-viewer.html?') ? frame : null;
+}
+
+async function confirmOfficeDetailLeave() {
+  const viewer = currentOfficeFrame()?.contentWindow;
+  return typeof viewer?.confirmOfficeLeave === 'function' ? viewer.confirmOfficeLeave() : true;
+}
+
+window.addEventListener('beforeunload', (event) => {
+  if (!currentOfficeFrame()?.contentWindow?.hasUnsavedOfficeChanges?.()) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
+
 async function openAsset(id, workflow, options = {}) {
+  if (!await confirmOfficeDetailLeave()) return null;
   const detailRequest = detailRequestCoordinator.begin(id);
   if (isVideoToolsPageMode) {
     panelVisibility.panelIngest = false;
@@ -3079,6 +3100,24 @@ async function openAsset(id, workflow, options = {}) {
   detailAssetActionsModule.bind(assetDetail, { asset, workflow });
 
   detailVersionActionsModule.bind(assetDetail, { asset, workflow });
+  const officeFrame = currentOfficeFrame();
+  officeFrame?.addEventListener('office-version-saved', async () => {
+    try {
+      const latest = await api(`/api/assets/${encodeURIComponent(id)}`);
+      if (currentOfficeFrame() !== officeFrame) return;
+      asset.versions = latest.versions;
+      asset.originalVersionId = latest.originalVersionId;
+      const versionList = assetDetail.querySelector('[data-file-group="version"]');
+      const access = getVersionSectionAccess(asset);
+      const versions = (asset.versions || []).filter((version) => version.fileRole !== 'attachment' && version.actionType !== 'attachment');
+      if (versionList) {
+        versionList.innerHTML = versions.map((version) => renderVersionRow(asset, version, access, access.canManageVersions)).join('');
+        detailVersionActionsModule.bind(assetDetail, { asset, workflow });
+      }
+    } catch (error) {
+      console.warn('Could not refresh the Office version list', error);
+    }
+  });
   const attachmentId = String(options.focusAttachmentId || '').trim();
   if (attachmentId) {
     const row = Array.from(assetDetail.querySelectorAll('.version[data-version-id]'))
@@ -3187,7 +3226,7 @@ assetGrid.addEventListener('click', async (event) => {
   const card = event.target.closest('.asset-card');
   if (!card) return;
   const cardId = String(card.dataset.id || '').trim();
-  if (!cardId) return;
+  if (!cardId || !await confirmOfficeDetailLeave()) return;
 
   if (event.metaKey || event.ctrlKey) {
     toggleMultiSelection(cardId);
@@ -3431,7 +3470,9 @@ const onThemeShortcut = (event) => {
 document.addEventListener('keydown', onLanguageShortcut);
 document.addEventListener('keydown', onThemeShortcut, true);
 
-closeDetailBtn?.addEventListener('click', () => {
+closeDetailBtn?.addEventListener('click', async () => {
+  if (!await confirmOfficeDetailLeave()) return;
+  if (currentOfficeFrame()) resetSelectedAssetDetailPanel();
   detailRequestCoordinator.invalidate();
   setPanelVisible('panelDetail', false);
   setPanelVideoToolsButtonState(false);
