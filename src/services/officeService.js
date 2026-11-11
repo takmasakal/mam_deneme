@@ -476,7 +476,11 @@ function createOfficeService(deps) {
         throw createHttpError(409, 'The document has changed. Reopen it before saving.');
       }
       const originalExists = await client.query(
-        `SELECT 1 FROM asset_versions WHERE asset_id = $1 AND action_type = 'office_original' LIMIT 1`,
+        `SELECT 1 FROM asset_versions
+         WHERE asset_id = $1
+           AND (action_type = 'office_original'
+             OR (action_type = 'ingest' AND snapshot_media_url LIKE '/uploads/%'))
+         LIMIT 1`,
         [assetId]
       );
       if (!originalExists.rowCount) {

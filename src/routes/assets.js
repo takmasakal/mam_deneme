@@ -1745,7 +1745,9 @@ function registerAssetRoutes(app, deps) {
         const playbackPath = resolvePlaybackInputPath(row);
         asset.audioStreamOptions = await getMediaAudioStreamOptions(playbackPath);
       }
-      asset.versions = versionsResult.rows.map(mapVersionRow);
+      asset.versions = versionsResult.rows
+        .filter((version) => version.action_type !== 'office_original')
+        .map(mapVersionRow);
       const originalVersion = [...asset.versions].reverse().find((version) => version.actionType !== 'attachment');
       if (originalVersion && !hasStoredThumbnail(originalVersion.snapshotThumbnailUrl) && hasStoredThumbnail(originalAssetThumbnailUrl)) {
         originalVersion.snapshotThumbnailUrl = originalAssetThumbnailUrl;
