@@ -46,7 +46,8 @@
     "test:asset-version": "node scripts/test_asset_version_service.js",
     "test:effective-permissions": "node scripts/test_effective_permission_service.js",
     "test:keycloak-service": "node scripts/test_keycloak_service.js",
-    "test:me-payload": "node scripts/test_me_payload_service.js"
+    "test:me-payload": "node scripts/test_me_payload_service.js",
+    "lint": "eslint src public scripts keycloak-theme ocrtest_lab eslint.config.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1157.0",
@@ -59,5 +60,8 @@
   },
   "overrides": {
     "qs": "^6.16.1"
+  },
+  "devDependencies": {
+    "eslint": "10.14.0"
   }
 }
