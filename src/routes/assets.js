@@ -1927,7 +1927,7 @@ function registerAssetRoutes(app, deps) {
         }
       }
       const sourcePath = (() => {
-        let p = String(selectedVersion?.snapshot_source_path || row.source_path || '').trim();
+        const p = String(selectedVersion?.snapshot_source_path || row.source_path || '').trim();
         if (p && fs.existsSync(p)) return p;
         const media = publicUploadUrlToAbsolutePath(selectedVersion?.snapshot_media_url || row.media_url);
         if (media && fs.existsSync(media)) return media;

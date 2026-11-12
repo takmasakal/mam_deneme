@@ -48,7 +48,7 @@
       let previewBusy = false;
       let pendingTime = null;
       let seekTimer = null;
-      let rafId = 0;
+      const rafId = 0;
 
       const drawFrame = () => {
         if (!(canvasEl instanceof HTMLCanvasElement) || !canvasCtx || !previewVideo || !previewReady) return false;

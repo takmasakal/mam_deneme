@@ -566,7 +566,7 @@ const KEYCLOAK_ADMIN_CACHE_TTL_MS = Math.max(5, Number(process.env.KEYCLOAK_ADMI
 const KEYCLOAK_ADMIN_REQUEST_TIMEOUT_MS = Math.max(1000, Number(process.env.KEYCLOAK_ADMIN_REQUEST_TIMEOUT_MS) || 3500);
 const SYSTEM_HEALTH_CACHE_TTL_MS = Math.max(5, Number(process.env.SYSTEM_HEALTH_CACHE_TTL_SECONDS) || 30) * 1000;
 
-let systemHealthCache = { expiresAt: 0, value: null };
+const systemHealthCache = { expiresAt: 0, value: null };
 const runtimeErrorLogs = [];
 const activeUserSessions = new Map();
 const MAX_RUNTIME_ERROR_LOGS = 300;
@@ -3466,7 +3466,7 @@ function normalizePublicUploadUrl(value, defaultSubdir = '') {
 }
 
 function resolveAssetInputPath(row) {
-  let inputPath = String(row?.source_path || '').trim();
+  const inputPath = String(row?.source_path || '').trim();
   if (inputPath && fs.existsSync(inputPath)) return inputPath;
 
   const mediaPath = publicUploadUrlToAbsolutePath(row?.media_url);
@@ -4537,7 +4537,7 @@ async function extractVideoOcrToText(inputPath, outputPath, options = {}) {
   });
 
   let sceneFrames = [];
-  let usedFrameCache = Boolean(cacheRestore.restored);
+  const usedFrameCache = Boolean(cacheRestore.restored);
   if (!cacheRestore.restored) {
     const framePattern = path.join(workDir, 'frame-%06d.jpg');
     const ffmpegArgs = [
@@ -5118,7 +5118,7 @@ function queueVideoOcrJob(row, options = {}) {
         autoOcrLabel
       );
       const outName = `${Date.now()}-${nanoid()}-${preferredLabel}`;
-      let out = buildArtifactPath('ocr', outName, row.created_at);
+      const out = buildArtifactPath('ocr', outName, row.created_at);
       const frameDir = createOcrFrameWorkDir(row.created_at);
       running.frameDir = frameDir;
       const result = await extractVideoOcrToText(inputPath, out.absolutePath, {

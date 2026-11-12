@@ -478,7 +478,7 @@ function registerTextProcessingRoutes(app, deps) {
         return res.status(400).json({ error: "OCR range is invalid. 'ocrEndSec' must be greater than 'ocrStartSec'." });
       }
   
-      let sourceVersionId = String(req.body?.sourceVersionId || row.default_version_id || '').trim();
+      const sourceVersionId = String(req.body?.sourceVersionId || row.default_version_id || '').trim();
       let inputPath = '';
       if (sourceVersionId) {
         const versionResult = await pool.query(

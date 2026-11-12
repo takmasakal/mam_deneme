@@ -191,7 +191,7 @@ function initPdfSearch(asset) {
   let destroyed = false;
   let renderToken = 0;
   let pdfDoc = null;
-  let pageTextCache = new Map();
+  const pageTextCache = new Map();
   let totalPages = 1;
   let currentPage = 1;
   let matches = [];

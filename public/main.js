@@ -407,7 +407,7 @@ function showShortcutToast(message, options) {
   return shellModule.showShortcutToast(message, options);
 }
 
-let i18n = {
+const i18n = {
   en: {
     app_title: 'Belgelik',
     app_subtitle: 'Dalet-style MVP: ingest, metadata, versions',

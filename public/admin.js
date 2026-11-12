@@ -223,7 +223,7 @@ function installAdminScrollChain(container) {
   documentRightsRows
 ].forEach(installAdminScrollChain);
 
-let i18n = {
+const i18n = {
   en: {
     admin_title: 'Admin Settings',
     admin_subtitle: 'Proxy generation and system health.',
