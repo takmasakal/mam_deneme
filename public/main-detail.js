@@ -335,10 +335,10 @@
           ${canDeleteAsset(asset) && asset.inTrash ? `<button type="button" id="restoreAssetBtn">${t('restore')}</button><button type="button" id="deleteAssetBtn" class="danger">${t('delete_permanent')}</button>` : ''}
         </div>
         ${isVideo(asset) ? `
-          <div class="tech-info-box">
-            <h4>${t('technical_info')}</h4>
+          <details class="tech-info-box">
+            <summary><h4>${t('technical_info')}</h4></summary>
             <div id="assetTechnicalInfoBody" class="asset-meta">${t('tech_loading')}</div>
-          </div>
+          </details>
         ` : ''}
 
         <form id="editForm" class="inline-grid">
