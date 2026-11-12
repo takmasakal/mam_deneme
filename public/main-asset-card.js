@@ -149,7 +149,10 @@
         <article class="asset-card ${selected} ${trashClass} card-art-glass" data-id="${escapeHtml(asset.id)}">
           ${thumbnailMarkup(asset)}
           <div class="asset-card-body">
-            <h3><span class="type-icon" aria-hidden="true">${assetTypeIcon(asset)}</span> ${renderText(asset.title)}</h3>
+            <h3>
+              <span class="type-icon" aria-hidden="true">${assetTypeIcon(asset)}</span>
+              <span class="asset-card-title" title="${escapeHtml(asset.title || '')}">${renderText(asset.title)}</span>
+            </h3>
             <div class="asset-meta">${renderText(asset.type)} | ${renderText(asset.owner)}</div>
             ${mediaInfoRow}
             ${metadataHits ? `<div class="asset-meta dc-hit-row">${metadataHits}</div>` : ''}
@@ -161,15 +164,17 @@
             ${ocrHit}
             <div class="asset-meta">${escapeHtml(t('asset_uploaded_at'))}: ${escapeHtml(formatDate(asset.createdAt))}</div>
             <div class="asset-meta">${escapeHtml(t('asset_updated_at'))}: ${escapeHtml(formatDate(asset.updatedAt))}</div>
-            <div class="chips asset-card-tags">
-              ${(asset.tags || []).map((tag) => `<button type="button" class="chip chip-tag-filter" data-chip-tag="${escapeHtml(tag)}" style="${tagColorStyle(tag)}">${highlightMatch(tag, tagHighlightQuery, searchHighlightClass)}</button>`).join('')}
-            </div>
-            ${asset.inTrash ? `
-              <div class="card-actions">
-                <button type="button" data-card-action="restore" data-id="${escapeHtml(asset.id)}">${escapeHtml(t('restore'))}</button>
-                ${canDeleteThisAsset ? `<button type="button" class="danger" data-card-action="delete" data-id="${escapeHtml(asset.id)}">${escapeHtml(t('delete_permanent'))}</button>` : ''}
+            <div class="asset-card-footer">
+              <div class="chips asset-card-tags">
+                ${(asset.tags || []).map((tag) => `<button type="button" class="chip chip-tag-filter" data-chip-tag="${escapeHtml(tag)}" style="${tagColorStyle(tag)}">${highlightMatch(tag, tagHighlightQuery, searchHighlightClass)}</button>`).join('')}
               </div>
-            ` : ''}
+              ${asset.inTrash ? `
+                <div class="card-actions">
+                  <button type="button" data-card-action="restore" data-id="${escapeHtml(asset.id)}">${escapeHtml(t('restore'))}</button>
+                  ${canDeleteThisAsset ? `<button type="button" class="danger" data-card-action="delete" data-id="${escapeHtml(asset.id)}">${escapeHtml(t('delete_permanent'))}</button>` : ''}
+                </div>
+              ` : ''}
+            </div>
           </div>
         </article>
       `;
