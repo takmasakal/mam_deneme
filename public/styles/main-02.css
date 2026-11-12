@@ -792,8 +792,17 @@ button:hover {
   background: linear-gradient(180deg, #242a37 0%, #1d2230 100%);
 }
 
-.tech-info-box h4 {
-  margin: 0 0 8px;
+.tech-info-box > summary {
+  cursor: pointer;
+}
+
+.tech-info-box > summary h4 {
+  display: inline;
+  margin: 0;
+}
+
+.tech-info-box[open] > #assetTechnicalInfoBody {
+  margin-top: 8px;
 }
 
 .tech-tabs {
