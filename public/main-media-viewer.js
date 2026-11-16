@@ -92,7 +92,7 @@ function mediaViewer(asset, options = {}) {
         <div class="video-top-layout${audioSideLayout ? '' : ' no-audio-side'}">
           <div class="video-main-col">
             <div class="viewer-resizable video-resizable${audioOverlayInViewer ? ' video-resizable-audio-overlay' : ''}" data-viewer-loading="video">
-              <video id="assetMediaEl" data-asset-id="${escapeHtml(asset.id)}" class="asset-viewer"${nativeControlsAttr} preload="metadata"${srcAttr}${dashManifestAttr} poster="${escapeHtml(asset.thumbnailUrl || '')}"${audioChannelsAttr}>
+              <video id="assetMediaEl" data-asset-id="${escapeHtml(asset.id)}" data-version-id="${escapeHtml(asset.defaultVersionId || asset.originalVersionId || '')}" class="asset-viewer"${nativeControlsAttr} preload="metadata"${srcAttr}${dashManifestAttr} poster="${escapeHtml(asset.thumbnailUrl || '')}"${audioChannelsAttr}>
                 ${subtitleTrackMarkup(asset)}
               </video>
               ${loadingOverlay()}
@@ -323,7 +323,7 @@ function mediaViewer(asset, options = {}) {
       ${audioToolsMode ? '<div class="video-top-layout audio-tools-top-layout"><div class="video-main-col">' : ''}
       <div class="viewer-resizable audio-viewer-resizable" data-viewer-loading="audio">
         <div class="audio-subtitle-stage" data-subtitle-overlay-host="audio" data-subtitle-overlay-scale="width" aria-live="polite"></div>
-        <audio id="assetMediaEl" data-asset-id="${escapeHtml(asset.id)}" class="asset-viewer${audioToolsMode ? ' audio-tools-media' : ''}"${audioToolsMode ? '' : ' controls'} src="${playbackUrl}"${audioChannelsAttr}>
+        <audio id="assetMediaEl" data-asset-id="${escapeHtml(asset.id)}" data-version-id="${escapeHtml(asset.defaultVersionId || asset.originalVersionId || '')}" class="asset-viewer${audioToolsMode ? ' audio-tools-media' : ''}"${audioToolsMode ? '' : ' controls'} src="${playbackUrl}"${audioChannelsAttr}>
           ${subtitleTrackMarkup(asset)}
         </audio>
         ${loadingOverlay()}

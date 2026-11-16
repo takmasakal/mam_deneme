@@ -2,7 +2,9 @@ const fs = require('fs');
 const path = require('path');
 const {
   resolveSubtitleActiveByLang,
-  setActiveSubtitleForLanguage
+  setActiveSubtitleForLanguage,
+  getOriginalSubtitleVersionId,
+  updateSubtitleDefaults
 } = require('../services/subtitleSelectionService');
 
 function inferSubtitleLangFromText(value) {
@@ -941,6 +943,8 @@ function registerTextProcessingRoutes(app, deps) {
 
       const subtitleLang = normalizeSubtitleLang(req.body?.lang || selected.subtitleLang || 'tr');
       const subtitleLabel = String(req.body?.label || selected.subtitleLabel || '').trim() || 'subtitle';
+      const makeDefault = req.body?.setDefault === true;
+      const originalVersionId = await getOriginalSubtitleVersionId(pool, req.params.id);
       const updatedItems = items.map((item) => {
         if (item.subtitleUrl !== subtitleUrl) return item;
         return {
@@ -955,6 +959,14 @@ function registerTextProcessingRoutes(app, deps) {
         subtitleLang,
         subtitleLabel,
         subtitleItems: updatedItems,
+        subtitleOriginalVersionId: originalVersionId,
+        subtitleDefaultsByVersion: updateSubtitleDefaults(
+          dc,
+          items,
+          updatedItems,
+          originalVersionId,
+          makeDefault ? updatedItems.find((item) => item.subtitleUrl === subtitleUrl) : null
+        ),
         subtitleActiveByLang: setActiveSubtitleForLanguage(
           resolveSubtitleActiveByLang(dc, updatedItems),
           updatedItems.find((item) => item.subtitleUrl === subtitleUrl)
@@ -1029,6 +1041,7 @@ function registerTextProcessingRoutes(app, deps) {
       if (!exists) return res.status(404).json({ error: 'Subtitle item not found' });
   
       const nextItems = items.filter((item) => item.subtitleUrl !== subtitleUrl);
+      const originalVersionId = await getOriginalSubtitleVersionId(pool, req.params.id);
       let nextActive = String(dc.subtitleUrl || '').trim();
       if (nextActive === subtitleUrl) {
         nextActive = nextItems.length ? nextItems[nextItems.length - 1].subtitleUrl : '';
@@ -1043,6 +1056,8 @@ function registerTextProcessingRoutes(app, deps) {
         subtitleLang: nextLang,
         subtitleLabel: nextLabel,
         subtitleItems: nextItems,
+        subtitleOriginalVersionId: originalVersionId,
+        subtitleDefaultsByVersion: updateSubtitleDefaults(dc, items, nextItems, originalVersionId),
         subtitleActiveByLang: resolveSubtitleActiveByLang({
           ...dc,
           subtitleUrl: nextActive,

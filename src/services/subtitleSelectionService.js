@@ -48,8 +48,85 @@ function setActiveSubtitleForLanguage(activeByLang = {}, subtitleItem = {}) {
   return next;
 }
 
+function resolveSubtitleDefaultsByVersion(dc = {}, items = [], originalVersionId = String(dc.subtitleOriginalVersionId || '')) {
+  const grouped = new Map();
+  for (const item of items) {
+    const versionId = String(item.sourceVersionId || originalVersionId).trim();
+    if (!grouped.has(versionId)) grouped.set(versionId, []);
+    grouped.get(versionId).push(item);
+  }
+  return Object.fromEntries(Array.from(grouped, ([versionId, tracks]) => {
+    const saved = {
+      ...(versionId && versionId === originalVersionId ? dc.subtitleDefaultsByVersion?.[''] : {}),
+      ...dc.subtitleDefaultsByVersion?.[versionId]
+    };
+    const defaults = resolveSubtitleActiveByLang(dc, tracks);
+    for (const [lang, url] of Object.entries(saved)) {
+      if (tracks.some((track) => track.subtitleUrl === url && subtitleLanguageKey(track.subtitleLang) === lang)) {
+        defaults[lang] = url;
+      }
+    }
+    return [versionId, defaults];
+  }));
+}
+
+function resolvePlaybackSubtitles(dc = {}, items = [], versionId = '', originalVersionId = '') {
+  const defaultsByVersion = resolveSubtitleDefaultsByVersion(dc, items, originalVersionId);
+  const activeByLang = Object.hasOwn(defaultsByVersion, versionId) ? defaultsByVersion[versionId] : {};
+  const urls = new Set(Object.values(activeByLang));
+  const tracks = items.filter((item) => String(item.sourceVersionId || originalVersionId).trim() === versionId
+    && urls.has(item.subtitleUrl));
+  const preferredLanguage = subtitleLanguageKey(dc.subtitleLang);
+  const selected = tracks.find((item) => item.subtitleUrl === dc.subtitleUrl)
+    || tracks.find((item) => subtitleLanguageKey(item.subtitleLang) === preferredLanguage)
+    || tracks[0]
+    || null;
+  return { defaultsByVersion, activeByLang, tracks, selected };
+}
+
+function withPlaybackSubtitles(asset, versionId = '', originalVersionId = '') {
+  const result = resolvePlaybackSubtitles(asset.dcMetadata || {}, asset.subtitleItems || [], versionId, originalVersionId);
+  return {
+    ...asset,
+    subtitleDefaultsByVersion: result.defaultsByVersion,
+    subtitleActiveByLang: result.activeByLang,
+    playbackSubtitleItems: result.tracks,
+    subtitleUrl: result.selected?.subtitleUrl || '',
+    subtitleLang: result.selected?.subtitleLang || '',
+    subtitleLabel: result.selected?.subtitleLabel || ''
+  };
+}
+
+async function getOriginalSubtitleVersionId(db, assetId) {
+  const result = await db.query(
+    `SELECT version_id FROM asset_versions WHERE asset_id = $1
+       AND action_type IS DISTINCT FROM 'attachment' AND action_type IS DISTINCT FROM 'office_original'
+       ORDER BY created_at ASC, CASE WHEN label = 'v1' THEN 0 ELSE 1 END, version_id ASC LIMIT 1`,
+    [assetId]
+  );
+  return String(result.rows[0]?.version_id || '');
+}
+
+function updateSubtitleDefaults(dc = {}, previousItems = [], items = [], originalVersionId = '', selected = null) {
+  const defaults = resolveSubtitleDefaultsByVersion(dc, previousItems, originalVersionId);
+  if (selected) {
+    const versionId = String(selected.sourceVersionId || originalVersionId).trim();
+    const existing = Object.hasOwn(defaults, versionId) ? defaults[versionId] : {};
+    return resolveSubtitleDefaultsByVersion({
+      ...dc,
+      subtitleDefaultsByVersion: { ...defaults, [versionId]: setActiveSubtitleForLanguage(existing, selected) }
+    }, items, originalVersionId);
+  }
+  return resolveSubtitleDefaultsByVersion({ ...dc, subtitleDefaultsByVersion: defaults }, items, originalVersionId);
+}
+
 module.exports = {
   subtitleLanguageKey,
   resolveSubtitleActiveByLang,
-  setActiveSubtitleForLanguage
+  setActiveSubtitleForLanguage,
+  resolveSubtitleDefaultsByVersion,
+  resolvePlaybackSubtitles,
+  withPlaybackSubtitles,
+  getOriginalSubtitleVersionId,
+  updateSubtitleDefaults
 };

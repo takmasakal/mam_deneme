@@ -490,16 +490,23 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   const subtitleItems = () => Array.isArray(asset.subtitleItems) ? asset.subtitleItems : [];
   const applyAssetFromApi = (mappedAsset) => {
     if (!mappedAsset || typeof mappedAsset !== 'object') return;
-    if (mappedAsset.defaultVersionId) asset.defaultVersionId = mappedAsset.defaultVersionId;
     if (mappedAsset.originalVersionId) asset.originalVersionId = mappedAsset.originalVersionId;
     if (Array.isArray(mappedAsset.versions)) asset.versions = mappedAsset.versions;
-    asset.subtitleUrl = mappedAsset.subtitleUrl || asset.subtitleUrl || '';
-    asset.subtitleLang = mappedAsset.subtitleLang || asset.subtitleLang || getLang();
-    asset.subtitleLabel = mappedAsset.subtitleLabel || asset.subtitleLabel || '';
     asset.subtitleItems = Array.isArray(mappedAsset.subtitleItems) ? mappedAsset.subtitleItems : (asset.subtitleItems || []);
-    asset.subtitleActiveByLang = mappedAsset.subtitleActiveByLang && typeof mappedAsset.subtitleActiveByLang === 'object'
-      ? mappedAsset.subtitleActiveByLang
-      : (asset.subtitleActiveByLang || {});
+    asset.subtitleDefaultsByVersion = mappedAsset.subtitleDefaultsByVersion || asset.subtitleDefaultsByVersion;
+    const versionId = currentSourceVersionId();
+    const defaults = asset.subtitleDefaultsByVersion?.[versionId]
+      || (versionId === asset.originalVersionId ? asset.subtitleDefaultsByVersion?.[''] : null)
+      || {};
+    const defaultUrls = new Set(Object.values(defaults));
+    asset.subtitleActiveByLang = defaults;
+    asset.playbackSubtitleItems = asset.subtitleItems.filter((item) => defaultUrls.has(item.subtitleUrl));
+    const selected = asset.playbackSubtitleItems.find((item) => item.subtitleUrl === asset.subtitleUrl)
+      || asset.playbackSubtitleItems.find((item) => item.subtitleUrl === mappedAsset.subtitleUrl)
+      || asset.playbackSubtitleItems[0];
+    asset.subtitleUrl = selected?.subtitleUrl || '';
+    asset.subtitleLang = selected?.subtitleLang || '';
+    asset.subtitleLabel = selected?.subtitleLabel || '';
     asset.audioStreamOptions = Array.isArray(mappedAsset.audioStreamOptions) ? mappedAsset.audioStreamOptions : (asset.audioStreamOptions || []);
   };
   const currentSourceVersionId = () => {
@@ -650,31 +657,36 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       .slice()
       .sort((a, b) => (Date.parse(a?.createdAt || '') || 0) - (Date.parse(b?.createdAt || '') || 0));
     const originalVersionId = String(asset.originalVersionId || versionRows[0]?.versionId || '').trim();
-    const sourceVersion = currentSourceVersionId();
-    const versionItems = items.filter((item) => !sourceVersion
-      || String(item.sourceVersionId || originalVersionId).trim() === sourceVersion);
-    const activeUrls = new Set(Object.values(activeByLang));
+    const canSetDefault = Boolean(asset.canEditAsset);
+    const playingVersionId = currentSourceVersionId();
     const overlayEnabled = getOverlayEnabled();
-    const selectedUrl = (versionItems.find((item) => item.subtitleUrl === asset.subtitleUrl)
-      || versionItems.find((item) => activeUrls.has(item.subtitleUrl))
-      || versionItems[versionItems.length - 1])?.subtitleUrl;
     itemsEl.innerHTML = items.map((item) => {
       const itemLanguage = languageKey(item.subtitleLang);
-      const active = selectedUrl === item.subtitleUrl;
-      const isPlaying = active && overlayEnabled;
-      const isLanguageDefault = activeByLang[itemLanguage] === item.subtitleUrl;
       const sourceVersionId = String(item.sourceVersionId || originalVersionId).trim();
+      const defaults = asset.subtitleDefaultsByVersion?.[sourceVersionId]
+        || (sourceVersionId === playingVersionId ? activeByLang : {});
+      const isDefault = defaults[itemLanguage] === item.subtitleUrl;
+      const isPlaying = overlayEnabled && sourceVersionId === playingVersionId && asset.subtitleUrl === item.subtitleUrl;
+      const defaultLabel = t('subtitle_default_for_language').replace('{lang}', subtitleLanguageName(itemLanguage));
       const sourceVersionIndex = versionRows.findIndex((version) => String(version.versionId || '') === sourceVersionId);
       const versionColorIndex = sourceVersionIndex >= 0 ? sourceVersionIndex % versionColors.length : 0;
-      const versionLabel = versionRows[sourceVersionIndex]?.label || (sourceVersionIndex >= 0 ? `v${sourceVersionIndex + 1}` : 'v1');
+      const versionLabel = versionRows[sourceVersionIndex]?.label || (sourceVersionId ? `v${Math.max(0, sourceVersionIndex) + 1}` : '');
       return `
-        <div class="subtitle-item-row ${active ? 'active' : ''}" data-subtitle-url="${escapeHtml(item.subtitleUrl)}" data-subtitle-default="${isLanguageDefault ? '1' : '0'}" data-source-version-id="${escapeHtml(sourceVersionId)}" data-version-color="${versionColorIndex}" style="--subtitle-version-accent:${versionColors[versionColorIndex]}">
-          <span class="subtitle-item-label">${escapeHtml(item.subtitleLabel || item.subtitleLang || 'subtitle')}</span>
-          <span class="subtitle-item-lang">${escapeHtml(item.subtitleLang || '')} · ${escapeHtml(versionLabel)}</span>
-          <a class="subtitle-item-download-btn" href="${escapeHtml(item.subtitleUrl)}" download target="_blank" rel="noreferrer">${t('subtitle_download')}</a>
-          ${itemLanguage !== 'tr' ? `<button type="button" class="subtitle-item-translate-btn">${t('subtitle_translate_tr')}</button>` : ''}
-          ${currentUserCanDeleteAssetsRef.get() ? `<button type="button" class="subtitle-item-remove-btn">${t('subtitle_remove')}</button>` : ''}
-          <button type="button" class="subtitle-item-use-btn" ${isPlaying ? 'disabled aria-current="true"' : ''}>${isPlaying ? t('subtitle_active') : t('subtitle_use')}</button>
+        <div class="subtitle-item-row ${isDefault ? 'active' : ''}" data-subtitle-url="${escapeHtml(item.subtitleUrl)}" data-subtitle-default="${isDefault ? '1' : '0'}" data-source-version-id="${escapeHtml(sourceVersionId)}" data-version-color="${versionColorIndex}" style="--subtitle-version-accent:${versionColors[versionColorIndex]}">
+          <div class="subtitle-item-content">
+            <span class="subtitle-item-label" title="${escapeHtml(item.subtitleLabel || item.subtitleLang || 'subtitle')}">${escapeHtml(item.subtitleLabel || item.subtitleLang || 'subtitle')}</span>
+            <div class="subtitle-item-meta">
+              <span class="subtitle-item-lang">${escapeHtml([item.subtitleLang, versionLabel].filter(Boolean).join(' · '))}</span>
+              ${isPlaying ? `<span class="subtitle-track-playing">${escapeHtml(t('subtitle_now_showing'))}</span>` : ''}
+            </div>
+          </div>
+          <div class="subtitle-item-actions">
+            <a class="subtitle-item-download-btn" href="${escapeHtml(item.subtitleUrl)}" download target="_blank" rel="noreferrer">${t('subtitle_download')}</a>
+            ${itemLanguage !== 'tr' ? `<button type="button" class="subtitle-item-translate-btn">${t('subtitle_translate_tr')}</button>` : ''}
+            ${currentUserCanDeleteAssetsRef.get() ? `<button type="button" class="subtitle-item-remove-btn">${t('subtitle_remove')}</button>` : ''}
+            ${isDefault ? `<span class="subtitle-item-default" title="${escapeHtml(defaultLabel)}">${escapeHtml(defaultLabel)}</span>`
+              : canSetDefault ? `<button type="button" class="subtitle-item-use-btn subtitle-item-default-action" title="${escapeHtml(t('subtitle_make_default'))}" aria-label="${escapeHtml(t('subtitle_make_default'))}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.7 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L10 2.7Z"/></svg></button>` : ''}
+          </div>
         </div>
       `;
     }).join('');
@@ -687,12 +699,27 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
         }
       });
     });
-    itemsEl.querySelectorAll('.subtitle-item-use-btn').forEach((btn) => {
+    itemsEl.querySelectorAll('button.subtitle-item-use-btn').forEach((btn) => {
       btn.addEventListener('click', async (event) => {
         const rowEl = event.currentTarget.closest('.subtitle-item-row');
         const subtitleUrl = rowEl?.dataset?.subtitleUrl || '';
         if (!subtitleUrl) return;
-        await selectSubtitleForPlayback(subtitleUrl);
+        const selected = subtitleItems().find((it) => it.subtitleUrl === subtitleUrl);
+        if (!selected) return;
+        setBusy(true);
+        try {
+          const result = await api(`/api/assets/${asset.id}/subtitles`, {
+            method: 'PATCH',
+            body: JSON.stringify({ subtitleUrl, setDefault: true })
+          });
+          applyAssetFromApi(result.asset);
+          applyTrack(asset.subtitleUrl, asset.subtitleLang, asset.subtitleLabel);
+          renderSubtitleItems();
+        } catch (error) {
+          alert(String(error?.message || 'Subtitle selection failed'));
+        } finally {
+          setBusy(false);
+        }
       });
     });
     itemsEl.querySelectorAll('.subtitle-item-remove-btn').forEach((btn) => {
