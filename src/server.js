@@ -66,7 +66,9 @@ const {
 const { createSubtitleService } = require('./services/subtitleService');
 const {
   resolveSubtitleActiveByLang,
-  setActiveSubtitleForLanguage
+  setActiveSubtitleForLanguage,
+  getOriginalSubtitleVersionId,
+  updateSubtitleDefaults
 } = require('./services/subtitleSelectionService');
 const { registerOfficeRoutes } = require('./routes/office');
 const { registerAdminRoutes } = require('./routes/admin');
@@ -2264,9 +2266,11 @@ async function saveAssetSubtitleMetadata(assetId, row, subtitleUrl, subtitleLang
     sourceVersionId: String(sourceVersionId || '').trim(),
     createdAt: new Date().toISOString()
   };
+  const originalVersionId = await getOriginalSubtitleVersionId(pool, assetId);
   const updatedRow = await mutateAssetDcMetadataAtomically(assetId, (existingDc) => {
     const items = sanitizeSubtitleItems(existingDc.subtitleItems);
     const storedItem = items.find((item) => String(item.subtitleUrl || '').trim() === url) || nextItem;
+    const previousItems = items.slice();
     if (!items.some((item) => String(item.subtitleUrl || '').trim() === url)) items.push(storedItem);
     const subtitleActiveByLang = setActiveSubtitleForLanguage(
       resolveSubtitleActiveByLang(existingDc, items),
@@ -2278,7 +2282,9 @@ async function saveAssetSubtitleMetadata(assetId, row, subtitleUrl, subtitleLang
       subtitleLang: lang,
       subtitleLabel: label,
       subtitleItems: items,
-      subtitleActiveByLang
+      subtitleActiveByLang,
+      subtitleOriginalVersionId: originalVersionId,
+      subtitleDefaultsByVersion: updateSubtitleDefaults(existingDc, previousItems, items, originalVersionId, storedItem)
     };
   });
   if (!updatedRow) throw new Error('Asset not found while saving subtitle metadata');
@@ -7511,6 +7517,7 @@ registerAssetRoutes(app, {
     assetEditLockService,
     mapVersionRow,
   recordAuditEvent,
+  detectAuditClient,
   nanoid
 });
 

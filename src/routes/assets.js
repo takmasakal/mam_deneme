@@ -5,7 +5,13 @@ const { parseMultipartUpload } = require('../services/multipartUploadParser');
 const { createAdvancedSearchService } = require('../services/advancedSearchService');
 const { createAssetListQueryService } = require('../services/assetListQueryService');
 const { buildSearchableDcSql } = require('../services/assetSearchTextService');
-const { subtitleLanguageKey, resolveSubtitleActiveByLang } = require('../services/subtitleSelectionService');
+const {
+  subtitleLanguageKey,
+  resolveSubtitleActiveByLang,
+  resolveSubtitleDefaultsByVersion,
+  withPlaybackSubtitles,
+  getOriginalSubtitleVersionId
+} = require('../services/subtitleSelectionService');
 
 const advancedSearchService = createAdvancedSearchService();
 
@@ -101,6 +107,7 @@ function registerAssetRoutes(app, deps) {
     assetAccessService,
     assetEditLockService,
     recordAuditEvent,
+    detectAuditClient,
     nanoid
   } = deps;
 
@@ -1787,7 +1794,24 @@ function registerAssetRoutes(app, deps) {
         asset.defaultVersionId = '';
       }
       asset.cuts = cutsResult.rows.map(mapCutRow);
-      res.json(asset);
+      const playbackAsset = withPlaybackSubtitles(asset, asset.defaultVersionId || asset.originalVersionId, asset.originalVersionId);
+      if (detectAuditClient?.(req)?.client === 'mobile') {
+        const playbackItems = playbackAsset.playbackSubtitleItems;
+        playbackAsset.subtitleItems = playbackItems;
+        playbackAsset.dcMetadata = {
+          ...playbackAsset.dcMetadata,
+          subtitleItems: playbackItems,
+          subtitleUrl: playbackAsset.subtitleUrl,
+          subtitleLang: playbackAsset.subtitleLang,
+          subtitleLabel: playbackAsset.subtitleLabel,
+          subtitleActiveByLang: playbackAsset.subtitleActiveByLang
+        };
+        delete playbackAsset.subtitleDefaultsByVersion;
+        delete playbackAsset.dcMetadata.subtitleDefaultsByVersion;
+        delete playbackAsset.dcMetadata.subtitleOriginalVersionId;
+      }
+      res.set('Cache-Control', 'private, no-store');
+      res.json(playbackAsset);
     } catch (_error) {
       res.status(500).json({ error: 'Failed to load asset' });
     }
@@ -1847,27 +1871,11 @@ function registerAssetRoutes(app, deps) {
       };
       const subtitleItems = Array.isArray(nextDcMetadata.subtitleItems) ? nextDcMetadata.subtitleItems : [];
       const originalVersionId = String(original.rows[0]?.version_id || '').trim();
-      const versionSubtitleItems = subtitleItems.filter((item) => (
-        String(item?.sourceVersionId || originalVersionId).trim() === versionId
-        && String(item?.subtitleUrl || '').trim()
-      ));
-      if (versionSubtitleItems.length) {
-        const activeByLang = resolveSubtitleActiveByLang(nextDcMetadata, subtitleItems);
-        versionSubtitleItems.forEach((item) => {
-          const langKey = subtitleLanguageKey(item.subtitleLang);
-          if (langKey) activeByLang[langKey] = String(item.subtitleUrl).trim();
-        });
-        const currentLangKey = subtitleLanguageKey(nextDcMetadata.subtitleLang);
-        const selectedSubtitle = versionSubtitleItems.find((item) => subtitleLanguageKey(item.subtitleLang) === currentLangKey)
-          || versionSubtitleItems[versionSubtitleItems.length - 1];
-        nextDcMetadata = {
-          ...nextDcMetadata,
-          subtitleUrl: String(selectedSubtitle.subtitleUrl || '').trim(),
-          subtitleLang: String(selectedSubtitle.subtitleLang || '').trim(),
-          subtitleLabel: String(selectedSubtitle.subtitleLabel || '').trim(),
-          subtitleActiveByLang: activeByLang
-        };
-      }
+      nextDcMetadata = {
+        ...nextDcMetadata,
+        subtitleOriginalVersionId: originalVersionId,
+        subtitleDefaultsByVersion: resolveSubtitleDefaultsByVersion(nextDcMetadata, subtitleItems, originalVersionId)
+      };
       await pool.query(
         'UPDATE assets SET default_version_id = $1, duration_seconds = $2, dc_metadata = $3::jsonb, updated_at = NOW() WHERE id = $4',
         [versionId, durationSeconds, JSON.stringify(nextDcMetadata), req.params.id]
@@ -2002,7 +2010,12 @@ function registerAssetRoutes(app, deps) {
         return res.status(loaded.status).json({ error: loaded.error });
       }
 
-      const asset = mapAssetRowForUser(loaded.row, loaded.accessContext);
+      const originalVersionId = await getOriginalSubtitleVersionId(pool, loaded.row.id);
+      const asset = withPlaybackSubtitles(
+        mapAssetRowForUser(loaded.row, loaded.accessContext),
+        loaded.row.default_version_id || originalVersionId,
+        originalVersionId
+      );
       const subtitleUrl =
         String(asset.subtitleUrl || '').trim() ||
         String(asset.subtitleItems?.length === 1 ? asset.subtitleItems[0]?.subtitleUrl : '').trim();

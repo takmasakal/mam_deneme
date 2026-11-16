@@ -1,3 +1,5 @@
+const { resolveSubtitleDefaultsByVersion } = require('./subtitleSelectionService');
+
 function createAssetMapperService(deps = {}) {
   const {
     resolveStoredUrl,
@@ -114,6 +116,7 @@ function createAssetMapperService(deps = {}) {
       subtitleLabel,
       subtitleItems,
       subtitleActiveByLang,
+      subtitleDefaultsByVersion: dcMetadata.subtitleDefaultsByVersion || resolveSubtitleDefaultsByVersion(dcMetadata, subtitleItems),
       audioStreamOptions: Array.isArray(dcMetadata.audioStreamOptions) ? dcMetadata.audioStreamOptions : [],
       videoOcrUrl: String(dcMetadata.videoOcrUrl || '').trim(),
       videoOcrLabel: String(dcMetadata.videoOcrLabel || '').trim(),

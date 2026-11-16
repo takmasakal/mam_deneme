@@ -725,6 +725,9 @@ const i18n = {
     subtitle_list: 'Subtitle list',
     subtitle_use: 'Use',
     subtitle_active: 'Active',
+    subtitle_default_for_language: 'Default · {lang}',
+    subtitle_make_default: 'Set as default for this language',
+    subtitle_now_showing: 'Now showing',
     subtitle_download: 'Download',
     subtitle_remove: 'Remove',
     subtitle_remove_confirm: 'Remove this subtitle from the list?',
@@ -1154,6 +1157,9 @@ const i18n = {
     subtitle_list: 'Altyazı listesi',
     subtitle_use: 'Kullan',
     subtitle_active: 'Aktif',
+    subtitle_default_for_language: 'Varsayılan · {lang}',
+    subtitle_make_default: 'Bu dilde varsayılan yap',
+    subtitle_now_showing: 'Şu an gösteriliyor',
     subtitle_download: 'Indir',
     subtitle_remove: 'Sil',
     subtitle_remove_confirm: 'Bu altyazi listeden silinsin mi?',
@@ -2696,14 +2702,15 @@ const detailVersionActionsModule = window.createMainDetailVersionActions({
       if (primary === 'en' || primary === 'eng') return 'en';
       return primary.replace(/[^a-z0-9]/g, '').slice(0, 12);
     };
-    const versionSubtitleActiveByLang = {};
-    versionSubtitleItems.forEach((item) => {
-      const langKey = subtitleLanguageKey(item.subtitleLang);
-      if (langKey) versionSubtitleActiveByLang[langKey] = String(item.subtitleUrl).trim();
-    });
+    const defaultsByVersion = asset?.subtitleDefaultsByVersion || {};
+    const versionSubtitleActiveByLang = defaultsByVersion[versionId]
+      || (isOriginalVersion ? defaultsByVersion[''] : null)
+      || {};
+    const defaultSubtitleUrls = new Set(Object.values(versionSubtitleActiveByLang));
+    const playbackSubtitleItems = versionSubtitleItems.filter((item) => defaultSubtitleUrls.has(item.subtitleUrl));
     const currentSubtitleLang = subtitleLanguageKey(asset?.subtitleLang);
-    const selectedVersionSubtitle = versionSubtitleItems.find((item) => subtitleLanguageKey(item.subtitleLang) === currentSubtitleLang)
-      || versionSubtitleItems[versionSubtitleItems.length - 1]
+    const selectedVersionSubtitle = playbackSubtitleItems.find((item) => subtitleLanguageKey(item.subtitleLang) === currentSubtitleLang)
+      || playbackSubtitleItems[0]
       || null;
     const assetThumbnailUrl = String(asset?.thumbnailUrl || '').trim();
     const posterUrl = versionThumbnailUrl
@@ -2721,7 +2728,7 @@ const detailVersionActionsModule = window.createMainDetailVersionActions({
       subtitleUrl: String(selectedVersionSubtitle?.subtitleUrl || '').trim(),
       subtitleLang: String(selectedVersionSubtitle?.subtitleLang || '').trim(),
       subtitleLabel: String(selectedVersionSubtitle?.subtitleLabel || '').trim(),
-      subtitleItems: versionSubtitleItems,
+      subtitleItems: playbackSubtitleItems,
       subtitleActiveByLang: versionSubtitleActiveByLang,
       mediaUrl: effectiveMediaUrl,
       proxyUrl: versionIsVideo ? effectiveMediaUrl : asset.proxyUrl,
