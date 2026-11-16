@@ -463,7 +463,7 @@ video::-webkit-media-text-track-display * {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
   left: 50%;
   transform: translateX(-50%);
   bottom: var(--mam-subtitle-bottom-offset, 56px);
@@ -473,7 +473,7 @@ video::-webkit-media-text-track-display * {
   pointer-events: none;
   text-align: center;
   font-weight: 700;
-  line-height: 1.55;
+  line-height: 1.3;
   color: var(--mam-subtitle-text-color, #fff);
   text-shadow: 0 2px 5px rgba(0, 0, 0, 0.72);
 }

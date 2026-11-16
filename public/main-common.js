@@ -837,7 +837,7 @@
       const fontSize = Math.max(12, Math.min(64, Math.round(baseFontSize * scale)));
       const bottomOffset = Math.max(0, Math.round(style.bottomOffset * scale));
       const horizontalPadding = Math.max(0, Math.round(style.horizontalPadding * scale));
-      const verticalPadding = Math.max(5, Math.round(10 * scale));
+      const verticalPadding = Math.max(2, Math.round(4 * scale));
       const radius = Math.max(4, Math.round(8 * scale));
       const hitRadius = Math.max(3, Math.round(5 * scale));
       const hitPadding = Math.max(1, Math.round(3 * scale));
