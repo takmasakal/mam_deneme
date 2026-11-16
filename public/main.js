@@ -2952,7 +2952,7 @@ function currentOfficeFrame() {
 }
 
 function currentPdfFrame() {
-  const frame = assetDetail.querySelector('#docViewerFrame');
+  const frame = assetDetail.querySelector('#pdfViewerFrame, #docViewerFrame');
   return frame?.getAttribute('src')?.startsWith('/pdf-viewer.html?') ? frame : null;
 }
 
