@@ -1441,7 +1441,6 @@ function adjustSubtitleFontSize(delta, asset = null) {
     ...subtitleStyleSettings,
     fontSize: getSubtitleFontSize() + Number(delta || 0)
   });
-  try { localStorage.setItem(LOCAL_SUBTITLE_FONT_SIZE, String(subtitleStyleSettings.fontSize)); } catch (_error) {}
   applySubtitleStyleSettings();
   if (asset) syncSubtitleOverlayInOpenPlayers(asset);
   document.querySelectorAll('audio[data-asset-id], video[data-asset-id]').forEach((mediaEl) => {
@@ -1466,12 +1465,9 @@ async function loadUiSettings() {
     subtitleStyleSettings = normalizeClientSubtitleStyle({});
     window.MAM_VIDEO_OCR_DEFAULTS = { intervalSec: 4, minDisplaySec: 8, mergeGapSec: 4, engine: 'paddle' };
   }
-  try {
-    const storedFontSize = Number(localStorage.getItem(LOCAL_SUBTITLE_FONT_SIZE));
-    if (Number.isFinite(storedFontSize)) {
-      subtitleStyleSettings = normalizeClientSubtitleStyle({ ...subtitleStyleSettings, fontSize: storedFontSize });
-    }
-  } catch (_error) {}
+  // The admin subtitle style is authoritative. Remove legacy per-browser
+  // overrides that could silently replace its configured font size.
+  try { localStorage.removeItem(LOCAL_SUBTITLE_FONT_SIZE); } catch (_error) {}
   applySubtitleStyleSettings();
 }
 
