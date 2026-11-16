@@ -699,14 +699,20 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       const versionLabel = versionRows[sourceVersionIndex]?.label || (sourceVersionIndex >= 0 ? `v${sourceVersionIndex + 1}` : 'v1');
       return `
         <div class="subtitle-item-row ${isDefault ? 'active' : ''}" data-subtitle-url="${escapeHtml(item.subtitleUrl)}" data-subtitle-default="${isDefault ? '1' : '0'}" data-source-version-id="${escapeHtml(sourceVersionId)}" data-version-color="${versionColorIndex}" style="--subtitle-version-accent:${versionColors[versionColorIndex]}">
-          <span class="subtitle-item-label">${escapeHtml(item.subtitleLabel || item.subtitleLang || 'subtitle')}</span>
-          <span class="subtitle-item-lang">${escapeHtml(item.subtitleLang || '')} · ${escapeHtml(versionLabel)}</span>
-          ${isPlaying ? `<span class="subtitle-track-playing">${escapeHtml(t('subtitle_now_showing'))}</span>` : ''}
-          <a class="subtitle-item-download-btn" href="${escapeHtml(item.subtitleUrl)}" download target="_blank" rel="noreferrer">${t('subtitle_download')}</a>
-          ${itemLanguage !== 'tr' ? `<button type="button" class="subtitle-item-translate-btn">${t('subtitle_translate_tr')}</button>` : ''}
-          ${currentUserCanDeleteAssetsRef.get() ? `<button type="button" class="subtitle-item-remove-btn">${t('subtitle_remove')}</button>` : ''}
-          ${isDefault ? `<strong class="subtitle-item-use-btn">${escapeHtml(defaultLabel)}</strong>`
-            : canSetDefault ? `<button type="button" class="subtitle-item-default-btn">${t('subtitle_make_default')}</button>` : ''}
+          <div class="subtitle-item-content">
+            <span class="subtitle-item-label" title="${escapeHtml(item.subtitleLabel || item.subtitleLang || 'subtitle')}">${escapeHtml(item.subtitleLabel || item.subtitleLang || 'subtitle')}</span>
+            <div class="subtitle-item-meta">
+              <span class="subtitle-item-lang">${escapeHtml(item.subtitleLang || '')} · ${escapeHtml(versionLabel)}</span>
+              ${isPlaying ? `<span class="subtitle-track-playing">${escapeHtml(t('subtitle_now_showing'))}</span>` : ''}
+            </div>
+          </div>
+          <div class="subtitle-item-actions">
+            <a class="subtitle-item-download-btn" href="${escapeHtml(item.subtitleUrl)}" download target="_blank" rel="noreferrer">${t('subtitle_download')}</a>
+            ${itemLanguage !== 'tr' ? `<button type="button" class="subtitle-item-translate-btn">${t('subtitle_translate_tr')}</button>` : ''}
+            ${currentUserCanDeleteAssetsRef.get() ? `<button type="button" class="subtitle-item-remove-btn">${t('subtitle_remove')}</button>` : ''}
+            ${isDefault ? `<span class="subtitle-item-default" title="${escapeHtml(defaultLabel)}">${escapeHtml(defaultLabel)}</span>`
+             : canSetDefault ? `<button type="button" class="subtitle-item-use-btn subtitle-item-default-action" title="${escapeHtml(t('subtitle_make_default'))}" aria-label="${escapeHtml(t('subtitle_make_default'))}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.7 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L10 2.7Z"/></svg></button>` : ''}
+          </div>
         </div>
       `;
     }).join('');
@@ -717,7 +723,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
         if (subtitleUrl && (subtitleUrl !== asset.subtitleUrl || !getOverlayEnabled())) selectSubtitleForPlayback(subtitleUrl);
       });
     });
-    itemsEl.querySelectorAll('button.subtitle-item-default-btn').forEach((btn) => {
+    itemsEl.querySelectorAll('button.subtitle-item-default-action').forEach((btn) => {
       btn.addEventListener('click', async (event) => {
         const rowEl = event.currentTarget.closest('.subtitle-item-row');
         const subtitleUrl = rowEl?.dataset?.subtitleUrl || '';
