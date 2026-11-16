@@ -475,11 +475,12 @@ video::-webkit-media-text-track-display * {
 }
 
 .mam-subtitle-overlay > span {
-  display: inline-block;
+  display: inline;
   max-width: 100%;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
-  padding: var(--mam-subtitle-overlay-pad-y, 5px) var(--mam-subtitle-overlay-pad-x, 16px);
+  padding-block: var(--mam-subtitle-overlay-pad-y, 5px);
+  padding-inline: var(--mam-subtitle-overlay-pad-x, 16px);
   border-radius: var(--mam-subtitle-overlay-radius, 8px);
   background: var(--mam-subtitle-overlay-bg, rgba(0, 0, 0, 0.72));
   white-space: normal;
