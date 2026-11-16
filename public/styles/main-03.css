@@ -460,6 +460,10 @@ video::-webkit-media-text-track-display * {
 
 .mam-subtitle-overlay {
   position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   left: 50%;
   transform: translateX(-50%);
   bottom: var(--mam-subtitle-bottom-offset, 56px);
@@ -475,7 +479,8 @@ video::-webkit-media-text-track-display * {
 }
 
 .mam-subtitle-overlay > span {
-  display: inline;
+  display: block;
+  width: fit-content;
   max-width: 100%;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
@@ -483,7 +488,7 @@ video::-webkit-media-text-track-display * {
   padding-inline: var(--mam-subtitle-overlay-pad-x, 16px);
   border-radius: var(--mam-subtitle-overlay-radius, 8px);
   background: var(--mam-subtitle-overlay-bg, rgba(0, 0, 0, 0.72));
-  white-space: normal;
+  white-space: nowrap;
   overflow-wrap: break-word;
   word-break: normal;
 }

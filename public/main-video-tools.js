@@ -527,8 +527,8 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
     const defaultUrls = new Set(Object.values(defaults));
     asset.subtitleActiveByLang = defaults;
     asset.playbackSubtitleItems = asset.subtitleItems.filter((item) => defaultUrls.has(item.subtitleUrl));
-    const selected = asset.playbackSubtitleItems.find((item) => item.subtitleUrl === asset.subtitleUrl)
-      || asset.playbackSubtitleItems.find((item) => item.subtitleUrl === mappedAsset.subtitleUrl)
+    const selected = asset.playbackSubtitleItems.find((item) => item.subtitleUrl === mappedAsset.subtitleUrl)
+      || asset.playbackSubtitleItems.find((item) => item.subtitleUrl === asset.subtitleUrl)
       || asset.playbackSubtitleItems[0];
     asset.subtitleUrl = selected?.subtitleUrl || '';
     asset.subtitleLang = selected?.subtitleLang || '';
@@ -540,6 +540,30 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       ? mediaEl
       : root.querySelector?.('#assetMediaEl[data-version-id], video[data-version-id], audio[data-version-id]');
     return String(activeMedia?.dataset?.versionId || asset.defaultVersionId || asset.originalVersionId || '').trim();
+  };
+  const selectSubtitleForPlayback = async (subtitleUrl, setDefault = false) => {
+    const selected = subtitleItems().find((item) => item.subtitleUrl === subtitleUrl);
+    if (!selected) return;
+    setBusy(true);
+    try {
+      const result = await api(`/api/assets/${asset.id}/subtitles`, {
+        method: 'PATCH',
+        body: JSON.stringify({ subtitleUrl, ...(setDefault ? { setDefault: true } : {}) })
+      });
+      applyAssetFromApi(result.asset);
+      asset.subtitleUrl = String(result.asset?.subtitleUrl || subtitleUrl).trim();
+      asset.subtitleLang = String(result.asset?.subtitleLang || selected.subtitleLang || '').trim();
+      asset.subtitleLabel = String(result.asset?.subtitleLabel || selected.subtitleLabel || '').trim();
+      subtitleOverlayEnabledByAsset.set(asset.id, true);
+      try { window.localStorage.setItem(`mam:subtitle-overlay:${asset.id}`, '1'); } catch (_error) {}
+      if (overlayCheck) overlayCheck.checked = true;
+      applyTrack(asset.subtitleUrl, asset.subtitleLang, asset.subtitleLabel);
+      renderSubtitleItems();
+    } catch (error) {
+      alert(String(error?.message || 'Subtitle selection failed'));
+    } finally {
+      setBusy(false);
+    }
   };
   const renderSearchResults = (matches = [], didYouMean = '', query = '', fuzzyUsed = false) => {
     const suggestion = String(didYouMean || '').trim();
@@ -674,7 +698,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       const versionColorIndex = sourceVersionIndex >= 0 ? sourceVersionIndex % versionColors.length : 0;
       const versionLabel = versionRows[sourceVersionIndex]?.label || (sourceVersionIndex >= 0 ? `v${sourceVersionIndex + 1}` : 'v1');
       return `
-        <div class="subtitle-item-row ${isDefault ? 'active' : ''}" data-subtitle-url="${escapeHtml(item.subtitleUrl)}" data-source-version-id="${escapeHtml(sourceVersionId)}" data-version-color="${versionColorIndex}" style="--subtitle-version-accent:${versionColors[versionColorIndex]}">
+        <div class="subtitle-item-row ${isDefault ? 'active' : ''}" data-subtitle-url="${escapeHtml(item.subtitleUrl)}" data-subtitle-default="${isDefault ? '1' : '0'}" data-source-version-id="${escapeHtml(sourceVersionId)}" data-version-color="${versionColorIndex}" style="--subtitle-version-accent:${versionColors[versionColorIndex]}">
           <span class="subtitle-item-label">${escapeHtml(item.subtitleLabel || item.subtitleLang || 'subtitle')}</span>
           <span class="subtitle-item-lang">${escapeHtml(item.subtitleLang || '')} · ${escapeHtml(versionLabel)}</span>
           ${isPlaying ? `<span class="subtitle-track-playing">${escapeHtml(t('subtitle_now_showing'))}</span>` : ''}
@@ -682,31 +706,23 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
           ${itemLanguage !== 'tr' ? `<button type="button" class="subtitle-item-translate-btn">${t('subtitle_translate_tr')}</button>` : ''}
           ${currentUserCanDeleteAssetsRef.get() ? `<button type="button" class="subtitle-item-remove-btn">${t('subtitle_remove')}</button>` : ''}
           ${isDefault ? `<strong class="subtitle-item-use-btn">${escapeHtml(defaultLabel)}</strong>`
-            : canSetDefault ? `<button type="button" class="subtitle-item-use-btn">${t('subtitle_make_default')}</button>` : ''}
+            : canSetDefault ? `<button type="button" class="subtitle-item-default-btn">${t('subtitle_make_default')}</button>` : ''}
         </div>
       `;
     }).join('');
-    itemsEl.querySelectorAll('button.subtitle-item-use-btn').forEach((btn) => {
+    itemsEl.querySelectorAll('.subtitle-item-row[data-subtitle-default="1"]').forEach((rowEl) => {
+      rowEl.addEventListener('click', (event) => {
+        if (event.target.closest('button, a')) return;
+        const subtitleUrl = rowEl.dataset.subtitleUrl || '';
+        if (subtitleUrl && (subtitleUrl !== asset.subtitleUrl || !getOverlayEnabled())) selectSubtitleForPlayback(subtitleUrl);
+      });
+    });
+    itemsEl.querySelectorAll('button.subtitle-item-default-btn').forEach((btn) => {
       btn.addEventListener('click', async (event) => {
         const rowEl = event.currentTarget.closest('.subtitle-item-row');
         const subtitleUrl = rowEl?.dataset?.subtitleUrl || '';
         if (!subtitleUrl) return;
-        const selected = subtitleItems().find((it) => it.subtitleUrl === subtitleUrl);
-        if (!selected) return;
-        setBusy(true);
-        try {
-          const result = await api(`/api/assets/${asset.id}/subtitles`, {
-            method: 'PATCH',
-            body: JSON.stringify({ subtitleUrl, setDefault: true })
-          });
-          applyAssetFromApi(result.asset);
-          applyTrack(asset.subtitleUrl, asset.subtitleLang, asset.subtitleLabel);
-          renderSubtitleItems();
-        } catch (error) {
-          alert(String(error?.message || 'Subtitle selection failed'));
-        } finally {
-          setBusy(false);
-        }
+        await selectSubtitleForPlayback(subtitleUrl, true);
       });
     });
     itemsEl.querySelectorAll('.subtitle-item-remove-btn').forEach((btn) => {

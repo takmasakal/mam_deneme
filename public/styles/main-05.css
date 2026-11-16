@@ -488,6 +488,10 @@ select.subtitle-lang-input {
   border-left: 4px solid var(--subtitle-version-accent, #49d39a);
 }
 
+.subtitle-item-row[data-subtitle-default="1"] {
+  cursor: pointer;
+}
+
 .subtitle-item-row.active {
   border-color: #49d39a;
   border-left-color: var(--subtitle-version-accent, #49d39a);

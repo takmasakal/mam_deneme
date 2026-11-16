@@ -1091,7 +1091,9 @@
           return;
         }
         const query = String(currentSubtitleQueryRef?.get?.() || '').trim();
-        overlay.innerHTML = `<span>${highlightMatch(cue.text, query, 'mam-subtitle-overlay-hit')}</span>`;
+        const lineLimit = nativeSubtitleWrapSettings(mediaEl).maxChars;
+        const lines = wrapNativeSubtitleText(cue.text, lineLimit).split('\n').filter(Boolean);
+        overlay.innerHTML = lines.map((line) => `<span>${highlightMatch(line, query, 'mam-subtitle-overlay-hit')}</span>`).join('');
         overlay.classList.remove('hidden');
       };
 
