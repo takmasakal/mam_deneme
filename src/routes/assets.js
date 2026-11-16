@@ -1753,7 +1753,7 @@ function registerAssetRoutes(app, deps) {
         asset.audioStreamOptions = await getMediaAudioStreamOptions(playbackPath);
       }
       asset.versions = versionsResult.rows
-        .filter((version) => version.action_type !== 'office_original')
+        .filter((version) => !['office_original', 'pdf_original'].includes(String(version.action_type || '').trim().toLowerCase()))
         .map(mapVersionRow);
       const originalVersion = [...asset.versions].reverse().find((version) => version.actionType !== 'attachment');
       if (originalVersion && !hasStoredThumbnail(originalVersion.snapshotThumbnailUrl) && hasStoredThumbnail(originalAssetThumbnailUrl)) {

@@ -298,11 +298,14 @@ app.post('/api/assets/:id/pdf/save', async (req, res) => {
     else if (normalizedKinds.includes('redaction')) effectiveKind = 'redaction';
     else if (normalizedKinds.includes('text_insert')) effectiveKind = 'text_insert';
     else if (normalizedKinds.includes('annotation')) effectiveKind = 'annotation';
+    const requestedLabel = String(req.body?.label || '').trim().slice(0, 160);
+    const requestedNote = String(req.body?.note || '').trim().slice(0, 1000);
     const nextFileName = `${safeBase}-edited.pdf`;
+    const generatedNote = `Saved from PDF viewer by ${actor} [change:${effectiveKind}]`;
     const version = {
       versionId: nanoid(),
-      label: `PDF Edit ${nextVersion}`,
-      note: `Saved from PDF viewer by ${actor} [change:${effectiveKind}]`,
+      label: requestedLabel || `PDF Edit ${nextVersion}`,
+      note: [requestedNote, generatedNote].filter(Boolean).join(' | '),
       snapshot: {
         snapshotMediaUrl: mediaUrl,
         snapshotSourcePath: absPath,

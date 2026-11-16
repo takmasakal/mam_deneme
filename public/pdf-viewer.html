@@ -1050,7 +1050,27 @@
         };
         attachDirtyTracking();
 
-        btn.addEventListener('click', async () => {
+        const hasUnsavedChanges = () => dirtyLatched || pdfChangeKinds.size > 0 || sawRealPdfMutation;
+        const clearUnsavedChanges = () => {
+          dirtyLatched = false;
+          sawRealPdfMutation = false;
+          pdfChangeKinds.clear();
+          setDirty(false);
+        };
+        const askToNameVersion = async () => {
+          if (window.parent !== window && typeof window.parent.openVersionEditDialog === 'function') {
+            return window.parent.openVersionEditDialog({
+              create: true,
+              label: uiLang === 'tr' ? 'PDF Düzenleme' : 'PDF Edit'
+            });
+          }
+          const label = window.prompt(uiLang === 'tr' ? 'Versiyon adı' : 'Version name', uiLang === 'tr' ? 'PDF Düzenleme' : 'PDF Edit');
+          return label?.trim() ? { label: label.trim(), note: '' } : null;
+        };
+        let savingPdfVersion = false;
+        const savePdfVersion = async (version, options = {}) => {
+          if (!version?.label || savingPdfVersion) return false;
+          savingPdfVersion = true;
           btn.disabled = true;
           setStatus(uiLang === 'tr' ? 'Kaydediliyor...' : 'Saving...', false);
           try {
@@ -1067,7 +1087,9 @@
                 pdfBase64,
                 sourceVersionId: params.get('versionId') || '',
                 fileName: `asset-${assetId}-edited.pdf`,
-                changeKinds: Array.from(pdfChangeKinds)
+                changeKinds: Array.from(pdfChangeKinds),
+                label: version.label,
+                note: version.note || ''
               })
             });
             const saveData = await saveRes.json().catch(() => ({}));
@@ -1075,15 +1097,13 @@
               throw new Error(String(saveData?.error || `HTTP ${saveRes.status}`));
             }
             const latestUrl = String(saveData?.asset?.mediaUrl || '').trim();
-            dirtyLatched = false;
-            sawRealPdfMutation = false;
-            pdfChangeKinds.clear();
+            clearUnsavedChanges();
             try {
-              if (window.parent && window.parent !== window) {
+              if (!options.leaving && window.parent && window.parent !== window) {
                 window.parent.postMessage({ type: 'mam-pdf-saved', assetId }, window.location.origin);
               }
             } catch (_error) {}
-            if (latestUrl.startsWith('/uploads/')) {
+            if (!options.leaving && latestUrl.startsWith('/uploads/')) {
               const next = new URL(window.location.href);
               next.searchParams.set('file', latestUrl);
               next.searchParams.set('assetId', assetId);
@@ -1093,11 +1113,41 @@
             }
             setStatus(uiLang === 'tr' ? 'Kaydedildi' : 'Saved', false);
             setDirty(false);
+            return true;
           } catch (error) {
             setStatus(String(error?.message || (uiLang === 'tr' ? 'Kaydetme başarısız' : 'Save failed')), true);
+            return false;
           } finally {
             btn.disabled = false;
+            savingPdfVersion = false;
           }
+        };
+        window.hasUnsavedPdfChanges = hasUnsavedChanges;
+        window.confirmPdfLeave = async () => {
+          if (savingPdfVersion) return false;
+          if (!hasUnsavedChanges()) return true;
+          const choice = window.parent !== window && typeof window.parent.openOfficeLeaveDialog === 'function'
+            ? await window.parent.openOfficeLeaveDialog()
+            : window.confirm(uiLang === 'tr' ? 'Kaydedilmemiş değişiklikler var. Sürüm olarak kaydetmek ister misiniz?' : 'You have unsaved changes. Save them as a version?');
+          if (choice === null) return false;
+          if (!choice) {
+            clearUnsavedChanges();
+            return true;
+          }
+          const version = await askToNameVersion();
+          if (!version?.label) return false;
+          return savePdfVersion(version, { leaving: true });
+        };
+        window.addEventListener('beforeunload', (event) => {
+          if (!hasUnsavedChanges()) return;
+          event.preventDefault();
+          event.returnValue = '';
+        });
+
+        btn.addEventListener('click', async () => {
+          const version = await askToNameVersion();
+          if (!version?.label) return;
+          await savePdfVersion(version);
         });
       };
 

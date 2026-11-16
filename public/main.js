@@ -2951,13 +2951,22 @@ function currentOfficeFrame() {
   return frame?.getAttribute('src')?.startsWith('/office-viewer.html?') ? frame : null;
 }
 
+function currentPdfFrame() {
+  const frame = assetDetail.querySelector('#docViewerFrame');
+  return frame?.getAttribute('src')?.startsWith('/pdf-viewer.html?') ? frame : null;
+}
+
 async function confirmOfficeDetailLeave() {
-  const viewer = currentOfficeFrame()?.contentWindow;
-  return typeof viewer?.confirmOfficeLeave === 'function' ? viewer.confirmOfficeLeave() : true;
+  const officeViewer = currentOfficeFrame()?.contentWindow;
+  if (typeof officeViewer?.confirmOfficeLeave === 'function') return officeViewer.confirmOfficeLeave();
+  const pdfViewer = currentPdfFrame()?.contentWindow;
+  return typeof pdfViewer?.confirmPdfLeave === 'function' ? pdfViewer.confirmPdfLeave() : true;
 }
 
 window.addEventListener('beforeunload', (event) => {
-  if (!currentOfficeFrame()?.contentWindow?.hasUnsavedOfficeChanges?.()) return;
+  const officeDirty = currentOfficeFrame()?.contentWindow?.hasUnsavedOfficeChanges?.();
+  const pdfDirty = currentPdfFrame()?.contentWindow?.hasUnsavedPdfChanges?.();
+  if (!officeDirty && !pdfDirty) return;
   event.preventDefault();
   event.returnValue = '';
 });
@@ -3487,7 +3496,7 @@ document.addEventListener('keydown', onThemeShortcut, true);
 
 closeDetailBtn?.addEventListener('click', async () => {
   if (!await confirmOfficeDetailLeave()) return;
-  if (currentOfficeFrame()) resetSelectedAssetDetailPanel();
+  if (currentOfficeFrame() || currentPdfFrame()) resetSelectedAssetDetailPanel();
   detailRequestCoordinator.invalidate();
   setPanelVisible('panelDetail', false);
   setPanelVideoToolsButtonState(false);
