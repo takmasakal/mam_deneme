@@ -7419,6 +7419,7 @@ registerTextProcessingRoutes(app, {
   saveAssetVideoOcrMetadata,
   saveAssetPhotoOcrMetadata,
   publicUploadUrlToAbsolutePath,
+  isUploadArtifactPath,
   safeRmDir,
   cleanupAssetFiles,
   SUBTITLES_DIR,

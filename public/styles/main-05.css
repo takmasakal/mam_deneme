@@ -697,13 +697,13 @@ select.subtitle-lang-input {
 }
 
 /* In 3rd-column asset detail, collapsed sections show only title + hide toggle. */
-#assetDetail.video-detail-mode .collapsible-section.collapsed .collapsible-head > :not(strong):not(.section-hide-toggle) {
+body:not(.video-tools-page-mode) #assetDetail.video-detail-mode .collapsible-section.collapsed .collapsible-head > :not(strong):not(.section-hide-toggle) {
   display: none;
 }
 
-.video-tools-modal .collapsible-section[data-section="subtitles"].collapsed .collapsible-head > :not(strong),
-.video-tools-modal .collapsible-section[data-section="ocr"].collapsed .collapsible-head > :not(strong),
-.video-tools-modal .collapsible-section[data-section="clips"].collapsed .collapsible-head > :not(strong) {
+.video-tools-modal .collapsible-section[data-section="subtitles"].collapsed .collapsible-head:not(.media-tools-section-head) > :not(strong),
+.video-tools-modal .collapsible-section[data-section="ocr"].collapsed .collapsible-head:not(.media-tools-section-head) > :not(strong),
+.video-tools-modal .collapsible-section[data-section="clips"].collapsed .collapsible-head:not(.media-tools-section-head) > :not(strong) {
   display: none;
 }
 

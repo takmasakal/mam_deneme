@@ -529,20 +529,20 @@ html[data-theme="light"] #assetDetail .cut-box {
   box-shadow: 0 4px 12px rgba(22, 31, 45, 0.05);
 }
 
-html[data-theme="light"] #assetDetail .audio-tools .collapsible-head,
-html[data-theme="light"] #assetDetail .cut-box .collapsible-head {
+html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .audio-tools .collapsible-head,
+html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .cut-box .collapsible-head {
   background: #fff0f3;
   color: var(--mam-light-red, #e60028);
   border-bottom-color: #f0d9df;
 }
 
-html[data-theme="light"] #assetDetail .audio-tools .collapsible-head strong,
-html[data-theme="light"] #assetDetail .cut-box .collapsible-head strong {
+html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .audio-tools .collapsible-head strong,
+html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .cut-box .collapsible-head strong {
   color: var(--mam-light-red, #e60028);
 }
 
-html[data-theme="light"] #assetDetail .audio-tools .collapsible-body,
-html[data-theme="light"] #assetDetail .cut-box .collapsible-body {
+html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .audio-tools .collapsible-body,
+html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .cut-box .collapsible-body {
   background: #ffffff;
   color: var(--mam-light-text, #182130);
 }

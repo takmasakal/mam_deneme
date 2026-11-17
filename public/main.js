@@ -814,6 +814,7 @@ const i18n = {
     subtitle_shortcut_off: 'Subtitles off',
     video_tools: 'Video Tools',
     video_tools_title: 'Video Tools',
+    audio_tools_title: 'Audio Tools',
     video_tools_page_back: 'Back to Main View',
     video_tools_page_subtitle: 'Focused workspace for subtitle, OCR, audio channels and clip tools.',
     pin_video: 'Pin video',
@@ -830,6 +831,8 @@ const i18n = {
     photo_ocr_queued: 'Photo OCR queued. It will continue in the background if this window closes.',
     photo_ocr_done: 'Photo OCR completed.',
     photo_ocr_failed: 'Photo OCR failed.',
+    photo_ocr_loading_text: 'Loading saved OCR text…',
+    photo_ocr_text_load_failed: 'Could not load saved OCR text.',
     photo_ocr_result: 'OCR result',
     photo_ocr_no_result: 'No OCR text yet.',
     fullscreen_overlay_settings: 'Overlay Settings',
@@ -1246,6 +1249,7 @@ const i18n = {
     subtitle_shortcut_off: 'Altyazı kapalı',
     video_tools: 'Video Araçları',
     video_tools_title: 'Video Araçları',
+    audio_tools_title: 'Ses Araçları',
     video_tools_page_back: 'Ana Görünüme Dön',
     video_tools_page_subtitle: 'Altyazı, OCR, ses kanalları ve klip araçları için odaklı çalışma alanı.',
     pin_video: 'Videoyu sabitle',
@@ -1262,6 +1266,8 @@ const i18n = {
     photo_ocr_queued: 'Fotoğraf OCR kuyruğa alındı. Bu pencere kapansa da arka planda sürecek.',
     photo_ocr_done: 'Fotoğraf OCR tamamlandı.',
     photo_ocr_failed: 'Fotoğraf OCR başarısız.',
+    photo_ocr_loading_text: 'Kayıtlı OCR metni yükleniyor…',
+    photo_ocr_text_load_failed: 'Kayıtlı OCR metni yüklenemedi.',
     photo_ocr_result: 'OCR sonucu',
     photo_ocr_no_result: 'Henüz OCR metni yok.',
     fullscreen_overlay_settings: 'Overlay Ayarları',
@@ -2869,9 +2875,9 @@ function openPhotoOcrDialog(asset, options = {}) {
   if (!asset || (!sourceVersionId && !isImage(asset))) return;
   const existing = document.getElementById('photoOcrModalBackdrop');
   if (existing) existing.remove();
-  const current = latestPhotoOcrText(asset, sourceVersionId);
+  const ocrPath = `/api/assets/${encodeURIComponent(asset.id)}/photo-ocr`;
   const imgUrl = String(options.imageUrl || asset.proxyUrl || asset.mediaUrl || '').trim();
-  const labelValue = String(current.label || `${sourceFileName || asset.title || 'photo'}-ocr`).replace(/\.txt$/i, '');
+  const labelValue = `${sourceFileName || asset.title || 'photo'}-ocr`;
   const backdrop = document.createElement('div');
   backdrop.id = 'photoOcrModalBackdrop';
   backdrop.className = 'clip-modal-backdrop photo-ocr-modal-backdrop';
@@ -2881,17 +2887,31 @@ function openPhotoOcrDialog(asset, options = {}) {
         <h4>${escapeHtml(t('photo_ocr_title'))}</h4>
         <button type="button" class="photo-ocr-close" aria-label="${escapeHtml(t('close'))}">×</button>
       </div>
-      ${sourceVersionId ? `<div class="asset-meta photo-ocr-source-badge">${escapeHtml(t('photo_ocr_attachment_source').replace('{name}', sourceFileName || sourceVersionId))}</div>` : ''}
-      <div class="photo-ocr-preview-wrap">
-        <img class="photo-ocr-preview" src="${escapeHtml(imgUrl)}" alt="${escapeHtml(asset.title || '')}" />
+      <div class="photo-ocr-body">
+        ${sourceVersionId ? `<div class="asset-meta photo-ocr-source-badge">${escapeHtml(t('photo_ocr_attachment_source').replace('{name}', sourceFileName || sourceVersionId))}</div>` : ''}
+        <div class="photo-ocr-layout">
+          <div class="photo-ocr-preview-wrap">
+            <img class="photo-ocr-preview" src="${escapeHtml(imgUrl)}" alt="${escapeHtml(asset.title || '')}" />
+          </div>
+          <div class="photo-ocr-tools">
+            <section class="photo-ocr-panel" aria-labelledby="photoOcrOptionsHeading">
+              <h5 id="photoOcrOptionsHeading" class="photo-ocr-panel-title">${escapeHtml(t('tool_options'))}</h5>
+              <div class="photo-ocr-controls">
+                <label>${escapeHtml(t('photo_ocr_lang'))}<input id="photoOcrLangInput" type="text" value="eng+tur" /></label>
+                <label>${escapeHtml(t('photo_ocr_label'))}<input id="photoOcrLabelInput" type="text" value="${escapeHtml(labelValue)}" /></label>
+                <button type="button" id="photoOcrExtractBtn" disabled>${escapeHtml(t('photo_ocr_extract'))}</button>
+              </div>
+            </section>
+            <section class="photo-ocr-panel" aria-labelledby="photoOcrResultHeading">
+              <h5 id="photoOcrResultHeading" class="photo-ocr-panel-title">${escapeHtml(t('photo_ocr_result'))}</h5>
+              <div class="photo-ocr-result">
+                <div id="photoOcrStatus" role="status">${escapeHtml(t('photo_ocr_loading_text'))}</div>
+                <textarea id="photoOcrResultText" aria-labelledby="photoOcrResultHeading" readonly></textarea>
+              </div>
+            </section>
+          </div>
+        </div>
       </div>
-      <div class="photo-ocr-controls">
-        <label>${escapeHtml(t('photo_ocr_lang'))}<input id="photoOcrLangInput" type="text" value="eng+tur" /></label>
-        <label>${escapeHtml(t('photo_ocr_label'))}<input id="photoOcrLabelInput" type="text" value="${escapeHtml(labelValue)}" /></label>
-        <button type="button" id="photoOcrExtractBtn">${escapeHtml(t('photo_ocr_extract'))}</button>
-      </div>
-      <div id="photoOcrStatus" class="asset-meta">${escapeHtml(current.url ? t('photo_ocr_done') : t('photo_ocr_no_result'))}</div>
-      <label class="photo-ocr-result-label">${escapeHtml(t('photo_ocr_result'))}<textarea id="photoOcrResultText" readonly>${escapeHtml(current.url || '')}</textarea></label>
     </div>
   `;
   document.body.appendChild(backdrop);
@@ -2901,29 +2921,49 @@ function openPhotoOcrDialog(asset, options = {}) {
     if (event.target === backdrop) close();
   });
   const runBtn = backdrop.querySelector('#photoOcrExtractBtn');
-  runBtn?.addEventListener('click', async () => {
-    const status = backdrop.querySelector('#photoOcrStatus');
-    const resultText = backdrop.querySelector('#photoOcrResultText');
+  const status = backdrop.querySelector('#photoOcrStatus');
+  const resultText = backdrop.querySelector('#photoOcrResultText');
+  const labelInput = backdrop.querySelector('#photoOcrLabelInput');
+  const showResult = (rawText) => {
+    const text = String(rawText || '').replace(/^\[\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:[ \t]*-->[ \t]*\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)?\][ \t]*/gm, '').trim();
+    resultText.value = text;
+    status.textContent = t(text ? 'photo_ocr_done' : 'photo_ocr_no_result');
+  };
+
+  const sourceQuery = sourceVersionId ? `?${new URLSearchParams({ sourceVersionId })}` : '';
+  api(`${ocrPath}/text${sourceQuery}`)
+    .then((saved) => {
+      if (!backdrop.isConnected) return;
+      if (saved.ocrLabel && labelInput.value === labelValue) labelInput.value = saved.ocrLabel.replace(/\.txt$/i, '');
+      showResult(saved.text);
+    })
+    .catch(() => {
+      if (backdrop.isConnected) status.textContent = t('photo_ocr_text_load_failed');
+    })
+    .finally(() => {
+      if (backdrop.isConnected) runBtn.disabled = false;
+    });
+
+  runBtn.addEventListener('click', async () => {
     runBtn.disabled = true;
     if (status) status.textContent = t('photo_ocr_queued');
     try {
       const payload = {
         ocrLang: String(backdrop.querySelector('#photoOcrLangInput')?.value || 'eng+tur').trim() || 'eng+tur',
-        ocrLabel: String(backdrop.querySelector('#photoOcrLabelInput')?.value || '').trim(),
+        ocrLabel: labelInput.value.trim(),
         ...(sourceVersionId ? { sourceVersionId } : {})
       };
-      const queued = await api(`/api/assets/${encodeURIComponent(asset.id)}/photo-ocr/extract`, {
+      const queued = await api(`${ocrPath}/extract`, {
         method: 'POST',
         body: JSON.stringify(payload)
       });
       const jobId = String(queued?.jobId || '').trim();
       if (!jobId) throw new Error('Photo OCR job was not queued');
       while (backdrop.isConnected) {
-        const result = await api(`/api/assets/${encodeURIComponent(asset.id)}/photo-ocr/jobs/${encodeURIComponent(jobId)}`);
+        const result = await api(`${ocrPath}/jobs/${encodeURIComponent(jobId)}`);
         if (!backdrop.isConnected) break;
         if (result.status === 'completed') {
-          if (status) status.textContent = t('photo_ocr_done');
-          if (resultText) resultText.value = String(result.text || '');
+          showResult(result.text);
           await loadAssets();
           if (backdrop.isConnected && selectedAssetId === asset.id) await openAsset(asset.id, workflow);
           break;

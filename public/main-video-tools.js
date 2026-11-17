@@ -377,6 +377,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   const busyEl = byId('subtitleBusy');
   const currentEl = byId('videoSubtitleCurrent');
   const itemsEl = byId('subtitleItems');
+  const subtitleCount = root.querySelector('[data-subtitle-count]');
   const overlayCheck = byId('subtitleOverlayCheck');
   const langInput = byId('subtitleLangInput');
   const labelInput = byId('subtitleLabelInput');
@@ -393,38 +394,17 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   const searchBtn = byId('subtitleSearchBtn');
   const searchSuggestEl = byId('subtitleSearchSuggest');
   const searchResultsEl = byId('subtitleSearchResults');
-  const fontDecreaseBtn = byId('subtitleFontDecreaseBtn');
-  const fontIncreaseBtn = byId('subtitleFontIncreaseBtn');
-  const fontSizeValue = byId('subtitleFontSizeValue');
   if (!statusEl || !itemsEl || !langInput || !labelInput || !modelSelect || !audioStreamSelect || !audioChannelSelect || !zemberekCheck || !renameBtn || !fileInput || !uploadBtn || !generateBtn || !searchInput || !searchBtn || !searchResultsEl || !searchSuggestEl) return () => {};
+  const isToolsWorkspace = Boolean(itemsEl.closest('.media-tools-workspace'));
   let subtitleSuggestItems = [];
   let subtitleSuggestActive = -1;
   let subtitleSuggestTimer = null;
   const subtitleJobPollController = new AbortController();
-  let subtitleFontSize = 24;
-
-  try {
-    const stored = Number(localStorage.getItem(`mam:subtitle-font-size:${asset.id}`) || 24);
-    subtitleFontSize = Math.max(12, Math.min(64, Number.isFinite(stored) ? stored : 24));
-  } catch (_error) {}
-
-  const applySubtitleFontSize = (nextSize) => {
-    subtitleFontSize = Math.max(12, Math.min(64, Math.round(Number(nextSize) / 2) * 2));
-    if (fontSizeValue) fontSizeValue.textContent = `${subtitleFontSize}px`;
-    try { localStorage.setItem(`mam:subtitle-font-size:${asset.id}`, String(subtitleFontSize)); } catch (_error) {}
-    document.querySelectorAll('video[data-asset-id], audio[data-asset-id]').forEach((player) => {
-      if (String(player.dataset.assetId || '').trim() !== String(asset.id || '').trim()) return;
-      player.dataset.subtitleFontSize = String(subtitleFontSize);
-      player.dispatchEvent(new CustomEvent('mam:subtitle-overlay-sync', { detail: { asset, fontSize: subtitleFontSize } }));
-    });
-  };
-  const onFontDecrease = () => applySubtitleFontSize(subtitleFontSize - 2);
-  const onFontIncrease = () => applySubtitleFontSize(subtitleFontSize + 2);
-  fontDecreaseBtn?.addEventListener('click', onFontDecrease);
-  fontIncreaseBtn?.addEventListener('click', onFontIncrease);
-  applySubtitleFontSize(subtitleFontSize);
 
   const getLang = () => String(langInput.value || '').trim().toLowerCase().slice(0, 12) || 'tr';
+  const updateZemberekVisibility = () => {
+    zemberekCheck.closest('label').hidden = getLang() !== 'tr';
+  };
   const subtitleLanguageName = (lang) => {
     const key = String(lang || '').trim().toLowerCase();
     if (key === 'tr' || key === 'tur') return t('subtitle_lang_turkish');
@@ -463,6 +443,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       button.disabled = busy;
     });
     modelSelect.disabled = busy;
+    langInput.disabled = busy;
     audioStreamSelect.disabled = busy || getAudioStreamOptions().length <= 1;
     audioChannelSelect.disabled = busy || audioChannelSelect.options.length <= 1;
     zemberekCheck.disabled = busy;
@@ -509,13 +490,12 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       return;
     }
     if (labelInput && asset.subtitleLabel) labelInput.value = asset.subtitleLabel;
-    setStatus(`${t('subtitle_loaded')}: ${asset.subtitleLabel || asset.subtitleLang || ''}`);
+    setStatus(isToolsWorkspace ? '' : `${t('subtitle_loaded')}: ${asset.subtitleLabel || asset.subtitleLang || ''}`);
     applyTrackMode();
   };
   const subtitleItems = () => Array.isArray(asset.subtitleItems) ? asset.subtitleItems : [];
   const applyAssetFromApi = (mappedAsset) => {
     if (!mappedAsset || typeof mappedAsset !== 'object') return;
-    if (mappedAsset.defaultVersionId) asset.defaultVersionId = mappedAsset.defaultVersionId;
     if (mappedAsset.originalVersionId) asset.originalVersionId = mappedAsset.originalVersionId;
     if (Array.isArray(mappedAsset.versions)) asset.versions = mappedAsset.versions;
     asset.subtitleItems = Array.isArray(mappedAsset.subtitleItems) ? mappedAsset.subtitleItems : (asset.subtitleItems || []);
@@ -527,8 +507,8 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
     const defaultUrls = new Set(Object.values(defaults));
     asset.subtitleActiveByLang = defaults;
     asset.playbackSubtitleItems = asset.subtitleItems.filter((item) => defaultUrls.has(item.subtitleUrl));
-    const selected = asset.playbackSubtitleItems.find((item) => item.subtitleUrl === mappedAsset.subtitleUrl)
-      || asset.playbackSubtitleItems.find((item) => item.subtitleUrl === asset.subtitleUrl)
+    const selected = asset.playbackSubtitleItems.find((item) => item.subtitleUrl === asset.subtitleUrl)
+      || asset.playbackSubtitleItems.find((item) => item.subtitleUrl === mappedAsset.subtitleUrl)
       || asset.playbackSubtitleItems[0];
     asset.subtitleUrl = selected?.subtitleUrl || '';
     asset.subtitleLang = selected?.subtitleLang || '';
@@ -541,14 +521,14 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       : root.querySelector?.('#assetMediaEl[data-version-id], video[data-version-id], audio[data-version-id]');
     return String(activeMedia?.dataset?.versionId || asset.defaultVersionId || asset.originalVersionId || '').trim();
   };
-  const selectSubtitleForPlayback = async (subtitleUrl, setDefault = false) => {
+  const selectSubtitleForPlayback = async (subtitleUrl) => {
     const selected = subtitleItems().find((item) => item.subtitleUrl === subtitleUrl);
     if (!selected) return;
     setBusy(true);
     try {
       const result = await api(`/api/assets/${asset.id}/subtitles`, {
         method: 'PATCH',
-        body: JSON.stringify({ subtitleUrl, ...(setDefault ? { setDefault: true } : {}) })
+        body: JSON.stringify({ subtitleUrl })
       });
       applyAssetFromApi(result.asset);
       asset.subtitleUrl = String(result.asset?.subtitleUrl || subtitleUrl).trim();
@@ -582,6 +562,10 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       : '';
 
     if (!Array.isArray(matches) || !matches.length) {
+      if (isToolsWorkspace && !searchInput.value.trim()) {
+        searchResultsEl.replaceChildren();
+        return;
+      }
       searchResultsEl.innerHTML = `${suggestionHtml}<div class="subtitle-item-empty">${escapeHtml(t('subtitle_search_empty'))}</div>`;
       const didYouMeanBtn = searchResultsEl.querySelector('[data-subtitle-did-you-mean="1"]');
       didYouMeanBtn?.addEventListener('click', () => {
@@ -664,6 +648,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   };
   const renderSubtitleItems = () => {
     const items = subtitleItems();
+    if (subtitleCount) subtitleCount.textContent = String(items.length);
     if (!items.length) {
       itemsEl.innerHTML = `<div class="subtitle-item-empty">${escapeHtml(t('subtitle_no_items'))}</div>`;
       return;
@@ -696,22 +681,25 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       const defaultLabel = t('subtitle_default_for_language').replace('{lang}', subtitleLanguageName(itemLanguage));
       const sourceVersionIndex = versionRows.findIndex((version) => String(version.versionId || '') === sourceVersionId);
       const versionColorIndex = sourceVersionIndex >= 0 ? sourceVersionIndex % versionColors.length : 0;
-      const versionLabel = versionRows[sourceVersionIndex]?.label || (sourceVersionIndex >= 0 ? `v${sourceVersionIndex + 1}` : 'v1');
+      const versionLabel = versionRows[sourceVersionIndex]?.label || (sourceVersionId ? `v${Math.max(0, sourceVersionIndex) + 1}` : '');
+      const languageLabel = isToolsWorkspace && itemLanguage ? subtitleLanguageName(itemLanguage) : item.subtitleLang;
+      const defaultBadge = isDefault ? `<span class="subtitle-item-default" title="${escapeHtml(defaultLabel)}">${escapeHtml(defaultLabel)}</span>` : '';
       return `
-        <div class="subtitle-item-row ${isDefault ? 'active' : ''}" data-subtitle-url="${escapeHtml(item.subtitleUrl)}" data-subtitle-default="${isDefault ? '1' : '0'}" data-source-version-id="${escapeHtml(sourceVersionId)}" data-version-color="${versionColorIndex}" style="--subtitle-version-accent:${versionColors[versionColorIndex]}">
+        <div class="subtitle-item-row${isDefault ? ' active' : ''}${isPlaying ? ' is-playing' : ''}" data-subtitle-url="${escapeHtml(item.subtitleUrl)}" data-subtitle-default="${isDefault ? '1' : '0'}" data-source-version-id="${escapeHtml(sourceVersionId)}" data-version-color="${versionColorIndex}" style="--subtitle-version-accent:${versionColors[versionColorIndex]}">
           <div class="subtitle-item-content">
             <span class="subtitle-item-label" title="${escapeHtml(item.subtitleLabel || item.subtitleLang || 'subtitle')}">${escapeHtml(item.subtitleLabel || item.subtitleLang || 'subtitle')}</span>
             <div class="subtitle-item-meta">
-              <span class="subtitle-item-lang">${escapeHtml(item.subtitleLang || '')} · ${escapeHtml(versionLabel)}</span>
-              ${isPlaying ? `<span class="subtitle-track-playing">${escapeHtml(t('subtitle_now_showing'))}</span>` : ''}
+              <span class="subtitle-item-lang">${escapeHtml([languageLabel, versionLabel].filter(Boolean).join(' · '))}</span>
+              ${isPlaying || isToolsWorkspace ? `<span class="subtitle-track-playing">${escapeHtml(t('subtitle_now_showing'))}</span>` : ''}
+              ${isToolsWorkspace ? defaultBadge : ''}
             </div>
           </div>
           <div class="subtitle-item-actions">
             <a class="subtitle-item-download-btn" href="${escapeHtml(item.subtitleUrl)}" download target="_blank" rel="noreferrer">${t('subtitle_download')}</a>
             ${itemLanguage !== 'tr' ? `<button type="button" class="subtitle-item-translate-btn">${t('subtitle_translate_tr')}</button>` : ''}
             ${currentUserCanDeleteAssetsRef.get() ? `<button type="button" class="subtitle-item-remove-btn">${t('subtitle_remove')}</button>` : ''}
-            ${isDefault ? `<span class="subtitle-item-default" title="${escapeHtml(defaultLabel)}">${escapeHtml(defaultLabel)}</span>`
-             : canSetDefault ? `<button type="button" class="subtitle-item-use-btn subtitle-item-default-action" title="${escapeHtml(t('subtitle_make_default'))}" aria-label="${escapeHtml(t('subtitle_make_default'))}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.7 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L10 2.7Z"/></svg></button>` : ''}
+            ${isDefault ? (isToolsWorkspace ? '' : defaultBadge)
+              : canSetDefault ? `<button type="button" class="subtitle-item-use-btn subtitle-item-default-action" title="${escapeHtml(t('subtitle_make_default'))}" aria-label="${escapeHtml(t('subtitle_make_default'))}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.7 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L10 2.7Z"/></svg></button>` : ''}
           </div>
         </div>
       `;
@@ -720,15 +708,32 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       rowEl.addEventListener('click', (event) => {
         if (event.target.closest('button, a')) return;
         const subtitleUrl = rowEl.dataset.subtitleUrl || '';
-        if (subtitleUrl && (subtitleUrl !== asset.subtitleUrl || !getOverlayEnabled())) selectSubtitleForPlayback(subtitleUrl);
+        if (subtitleUrl && (subtitleUrl !== asset.subtitleUrl || !getOverlayEnabled())) {
+          selectSubtitleForPlayback(subtitleUrl);
+        }
       });
     });
-    itemsEl.querySelectorAll('button.subtitle-item-default-action').forEach((btn) => {
+    itemsEl.querySelectorAll('button.subtitle-item-use-btn').forEach((btn) => {
       btn.addEventListener('click', async (event) => {
         const rowEl = event.currentTarget.closest('.subtitle-item-row');
         const subtitleUrl = rowEl?.dataset?.subtitleUrl || '';
         if (!subtitleUrl) return;
-        await selectSubtitleForPlayback(subtitleUrl, true);
+        const selected = subtitleItems().find((it) => it.subtitleUrl === subtitleUrl);
+        if (!selected) return;
+        setBusy(true);
+        try {
+          const result = await api(`/api/assets/${asset.id}/subtitles`, {
+            method: 'PATCH',
+            body: JSON.stringify({ subtitleUrl, setDefault: true })
+          });
+          applyAssetFromApi(result.asset);
+          applyTrack(asset.subtitleUrl, asset.subtitleLang, asset.subtitleLabel);
+          renderSubtitleItems();
+        } catch (error) {
+          alert(String(error?.message || 'Subtitle selection failed'));
+        } finally {
+          setBusy(false);
+        }
       });
     });
     itemsEl.querySelectorAll('.subtitle-item-remove-btn').forEach((btn) => {
@@ -763,6 +768,16 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
     });
   };
 
+  const syncSubtitleListPlayback = (event) => {
+    const state = event.detail;
+    if (!state) return;
+    itemsEl.querySelectorAll('.subtitle-item-row').forEach((row) => {
+      const playing = state.enabled
+        && row.dataset.subtitleUrl === state.subtitleUrl
+        && row.dataset.sourceVersionId === state.sourceVersionId;
+      row.classList.toggle('is-playing', Boolean(playing));
+    });
+  };
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const pollSubtitleJob = async (jobId, maxMs = 3 * 60 * 60 * 1000, intervalMs = 2000) => {
     const started = Date.now();
@@ -822,16 +837,17 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
     setBusy(true);
     try {
       const model = getModel();
+      const lang = getLang();
       const requestedLabel = String(labelInput.value || '').trim() || (model === 'small' ? 'auto-whisper' : model);
       const queued = await api(`/api/assets/${asset.id}/subtitles/generate`, {
         method: 'POST',
         body: JSON.stringify({
-          lang: getLang(),
+          lang,
           label: requestedLabel,
           model,
           useWhisperX: false,
-          turkishAiCorrect: String(getLang() || '').toLowerCase().startsWith('tr'),
-          useZemberekLexicon: String(getLang() || '').toLowerCase().startsWith('tr') && Boolean(zemberekCheck.checked),
+          turkishAiCorrect: lang === 'tr',
+          useZemberekLexicon: lang === 'tr' && zemberekCheck.checked,
           audioStreamIndex: getSelectedAudioStream(),
           audioChannelIndex: getSelectedAudioChannel(),
           sourceVersionId: currentSourceVersionId()
@@ -840,15 +856,16 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       setStatus(t('subtitle_job_started'));
       const result = await pollSubtitleJob(queued.jobId);
       if (!result) return;
-      const warningText = String(result.warning || '').trim();
+      if (String(result.warning || '').trim()) {
+        alert(String(result.warning));
+      }
       applyAssetFromApi(result.asset);
       if (!asset.subtitleUrl) asset.subtitleUrl = result.subtitleUrl || '';
       if (!asset.subtitleLang) asset.subtitleLang = result.subtitleLang || getLang();
       if (!asset.subtitleLabel) asset.subtitleLabel = result.subtitleLabel || requestedLabel;
       applyTrack(asset.subtitleUrl, asset.subtitleLang, asset.subtitleLabel);
       renderSubtitleItems();
-      const successText = `${t('subtitle_generate_success')} ${asset.subtitleLabel}`.trim();
-      setStatus(warningText ? `${successText} (${warningText})` : successText);
+      setStatus(`${t('subtitle_generate_success')} ${asset.subtitleLabel}`.trim());
     } catch (error) {
       if (!subtitleJobPollController.signal.aborted) alert(String(error?.message || 'Subtitle generation failed'));
     } finally {
@@ -1004,8 +1021,11 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
     onSubtitleSearch();
   });
   overlayCheck?.addEventListener('change', onOverlayChange);
+  if (isToolsWorkspace) mediaEl?.addEventListener('mam:subtitle-overlay-sync', syncSubtitleListPlayback);
+  langInput.addEventListener('change', updateZemberekVisibility);
   audioStreamSelect.addEventListener('change', renderAudioChannelOptions);
 
+  updateZemberekVisibility();
   renderAudioStreamOptions();
 
   if (asset.subtitleUrl) {
@@ -1026,11 +1046,11 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
     generateBtn.removeEventListener('click', onGenerate);
     searchBtn.removeEventListener('click', onSubtitleSearch);
     searchInput.removeEventListener('keydown', onSubtitleSearchEnter);
-    fontDecreaseBtn?.removeEventListener('click', onFontDecrease);
-    fontIncreaseBtn?.removeEventListener('click', onFontIncrease);
     searchInput.removeEventListener('input', queueSubtitleSuggest);
     searchInput.removeEventListener('focus', queueSubtitleSuggest);
     overlayCheck?.removeEventListener('change', onOverlayChange);
+    if (isToolsWorkspace) mediaEl?.removeEventListener('mam:subtitle-overlay-sync', syncSubtitleListPlayback);
+    langInput.removeEventListener('change', updateZemberekVisibility);
     audioStreamSelect.removeEventListener('change', renderAudioChannelOptions);
   };
 }
@@ -1093,7 +1113,8 @@ function initVideoOcrTools(asset, root = document) {
   const ocrDefaults = global.MAM_VIDEO_OCR_DEFAULTS || {};
   const applyNumericDefault = (input, value, fallback, min, max) => {
     const number = Number(value);
-    input.value = String(Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback);
+    const normalized = Number.isFinite(number) ? Math.max(min, Math.min(max, number)) : fallback;
+    input.value = String(normalized);
   };
   applyNumericDefault(intervalInput, ocrDefaults.intervalSec, 4, 1, 30);
   applyNumericDefault(minDisplayInput, ocrDefaults.minDisplaySec, 8, 1, 60);
@@ -1165,17 +1186,29 @@ function initVideoOcrTools(asset, root = document) {
       const url = String(item.ocrUrl || '').trim();
       const active = url && url === String(asset.videoOcrUrl || '').trim();
       const label = String(item.ocrLabel || 'video-ocr').trim();
-      const stats = `${String(item.ocrEngine || '-')} | ${Number(item.lineCount || 0)} ${t('ocr_lines_short')} | ${Number(item.segmentCount || 0)} ${t('ocr_segments_short')}`;
+      const stats = [
+        String(item.ocrEngine || '-'),
+        `${Number(item.lineCount || 0)} ${t('ocr_lines_short')}`,
+        `${Number(item.segmentCount || 0)} ${t('ocr_segments_short')}`
+      ].join(' · ');
       return `
-        <div class="subtitle-item-row ${active ? 'active' : ''}" data-ocr-item-id="${escapeHtml(String(item.id || ''))}">
-          <span class="subtitle-item-label">${escapeHtml(label)}</span>
-          <span class="subtitle-item-lang">${escapeHtml(stats)}${active ? ` | ${escapeHtml(t('video_ocr_active'))}` : ''}</span>
-          <a class="subtitle-item-download-btn" href="${escapeHtml(url)}" download target="_blank" rel="noreferrer">${escapeHtml(t('video_ocr_download'))}</a>
-          ${currentUserCanDeleteAssetsRef.get() ? `<button type="button" class="subtitle-item-remove-btn">${escapeHtml(t('video_ocr_remove'))}</button>` : ''}
-          <button type="button" class="subtitle-item-use-btn">${escapeHtml(active ? t('video_ocr_active') : t('video_ocr_use'))}</button>
+        <div class="subtitle-item-row video-ocr-result${active ? ' active' : ''}" data-ocr-item-id="${escapeHtml(String(item.id || ''))}">
+          <div class="subtitle-item-content">
+            <span class="subtitle-item-label">${escapeHtml(label)}</span>
+            <div class="subtitle-item-meta">
+              <span class="subtitle-item-lang">${escapeHtml(stats)}</span>
+              ${active ? `<span class="subtitle-item-default">${escapeHtml(t('video_ocr_active'))}</span>` : ''}
+            </div>
+          </div>
+          <div class="subtitle-item-actions">
+            ${active ? '' : `<button type="button" class="subtitle-item-use-btn">${escapeHtml(t('video_ocr_use'))}</button>`}
+            ${url ? `<a class="subtitle-item-download-btn" href="${escapeHtml(url)}" aria-label="${escapeHtml(t('video_ocr_download'))}" download target="_blank" rel="noreferrer">${escapeHtml(t('subtitle_download'))}</a>` : ''}
+            ${currentUserCanDeleteAssetsRef.get() ? `<button type="button" class="subtitle-item-remove-btn">${escapeHtml(t('video_ocr_remove'))}</button>` : ''}
+          </div>
         </div>
       `;
     }).join('');
+
     itemsEl.querySelectorAll('.subtitle-item-use-btn').forEach((btn) => {
       btn.addEventListener('click', async (event) => {
         const rowEl = event.currentTarget.closest('.subtitle-item-row');
@@ -1183,7 +1216,10 @@ function initVideoOcrTools(asset, root = document) {
         if (!itemId) return;
         setBusy(true);
         try {
-          const result = await api(`/api/assets/${asset.id}/video-ocr`, { method: 'PATCH', body: JSON.stringify({ itemId }) });
+          const result = await api(`/api/assets/${asset.id}/video-ocr`, {
+            method: 'PATCH',
+            body: JSON.stringify({ itemId })
+          });
           applyAssetFromApi(result.asset);
           renderOcrItems();
         } catch (error) {
@@ -1200,7 +1236,10 @@ function initVideoOcrTools(asset, root = document) {
         if (!itemId || !confirm(t('video_ocr_remove_confirm'))) return;
         setBusy(true);
         try {
-          const result = await api(`/api/assets/${asset.id}/video-ocr`, { method: 'DELETE', body: JSON.stringify({ itemId }) });
+          const result = await api(`/api/assets/${asset.id}/video-ocr`, {
+            method: 'DELETE',
+            body: JSON.stringify({ itemId })
+          });
           applyAssetFromApi(result.asset);
           renderOcrItems();
         } catch (error) {
@@ -1337,7 +1376,10 @@ function initVideoOcrTools(asset, root = document) {
       const done = await poll(jobId);
       if (!done || disposed) return;
       if (done.status === 'completed' && String(done.resultUrl || '').trim()) {
-        const saved = await api(`/api/assets/${asset.id}/video-ocr/save`, { method: 'POST', body: JSON.stringify({ jobId }) });
+        const saved = await api(`/api/assets/${asset.id}/video-ocr/save`, {
+          method: 'POST',
+          body: JSON.stringify({ jobId })
+        });
         applyAssetFromApi(saved.asset);
         renderOcrItems();
         applyJobStatus({ ...done, saved: true, source: 'db' }, { showSavedToast: true });
@@ -1359,7 +1401,10 @@ function initVideoOcrTools(asset, root = document) {
       const latest = await api(`/api/assets/${asset.id}/video-ocr/latest`);
       if (disposed || !latest) return;
       if (latest.status === 'completed' && String(latest.resultUrl || '').trim() && latest.source !== 'db') {
-        const saved = await api(`/api/assets/${asset.id}/video-ocr/save`, { method: 'POST', body: JSON.stringify({ jobId: latest.jobId }) });
+        const saved = await api(`/api/assets/${asset.id}/video-ocr/save`, {
+          method: 'POST',
+          body: JSON.stringify({ jobId: latest.jobId })
+        });
         applyAssetFromApi(saved.asset);
         renderOcrItems();
         applyJobStatus({ ...latest, saved: true, source: 'db' }, { showSavedToast: true });
@@ -1412,6 +1457,7 @@ function initVideoOcrTools(asset, root = document) {
     }
   };
   const onRangeModeChange = () => updateRangeUi();
+
   extractBtn.addEventListener('click', onExtract);
   rangeModeSelect.addEventListener('change', onRangeModeChange);
   presetSelect.addEventListener('change', applyPresetDefaults);
@@ -1435,19 +1481,19 @@ function initCollapsibleSections(root = document) {
   if (!rows.length) return () => {};
   const cleanups = [];
   const isVideoToolsModal = Boolean(root.querySelector('.video-tools-modal-body'));
-  const isAudioToolsPage = Boolean(root.querySelector('.audio-tools-viewer-shell'));
+  const isAudioToolsPage = Boolean(root.querySelector('.audio-tools-page-body'));
   const defaultCollapsedInVideoTools = new Set(['subtitles', 'ocr', 'clips']);
-  const defaultCollapsedInDetail = new Set(['subtitles', 'clips']);
   rows.forEach((section) => {
     const check = section.querySelector('.section-hide-check');
     const head = section.querySelector('.collapsible-head');
+    const disclosure = head?.querySelector('[data-tools-disclosure]');
     const sectionKey = String(section.dataset.section || '').trim().toLowerCase();
     const setCollapsed = (nextCollapsed) => {
       const collapsed = Boolean(nextCollapsed);
       section.classList.toggle('collapsed', collapsed);
+      disclosure?.setAttribute('aria-expanded', String(!collapsed));
       if (check) check.checked = collapsed;
-      if (sectionKey === 'clips') {
-        if (isAudioToolsPage) return;
+      if (sectionKey === 'clips' && !isAudioToolsPage) {
         if (collapsed) {
           resetDetailPanelDynamicMinWidth();
         } else {
@@ -1456,8 +1502,6 @@ function initCollapsibleSections(root = document) {
       }
     };
     if (isVideoToolsModal && defaultCollapsedInVideoTools.has(sectionKey)) {
-      setCollapsed(true);
-    } else if (!isVideoToolsModal && defaultCollapsedInDetail.has(sectionKey)) {
       setCollapsed(true);
     } else if (check) {
       setCollapsed(Boolean(check.checked));
@@ -1475,9 +1519,12 @@ function initCollapsibleSections(root = document) {
       const onHeadClick = (event) => {
         const target = event.target;
         if (!(target instanceof Element)) return;
-        // Do not collapse when user interacts with controls inside the head.
-        if (target.closest('input, button, a, select, textarea, label, .channel-controls, .channel-pill')) return;
+        // Only the disclosure button and non-interactive parts of the header toggle the section.
+        const clickedDisclosure = disclosure?.contains(target);
+        if (!clickedDisclosure && target.closest('input, button, a, select, textarea, label, .channel-controls, .channel-pill')) return;
         setCollapsed(!section.classList.contains('collapsed'));
+        // Pointer activation should not leave a focus ring when a modifier key is pressed later.
+        if (clickedDisclosure && event.detail > 0) disclosure.blur();
       };
       head.addEventListener('click', onHeadClick);
       cleanups.push(() => head.removeEventListener('click', onHeadClick));
@@ -1489,7 +1536,7 @@ function initCollapsibleSections(root = document) {
 }
 
 function initVideoToolsSorting(root = document) {
-  const viewerExtra = root.querySelector('.viewer-extra');
+  const viewerExtra = root.querySelector('.viewer-extra') || root.querySelector('.audio-tools-sortable-host');
   if (!viewerExtra) return () => {};
 
   const sectionMap = new Map();
@@ -1507,12 +1554,10 @@ function initVideoToolsSorting(root = document) {
     viewerExtra.prepend(host);
   }
 
-  const audioToolsPage = Boolean(root.querySelector('.audio-tools-viewer-shell'));
-  const defaultOrder = audioToolsPage ? ['subtitles', 'clips'] : ['subtitles', 'ocr', 'audio', 'clips'];
-  const storageKey = audioToolsPage ? 'mam.audio.tools.order' : LOCAL_VIDEO_TOOLS_ORDER;
+  const defaultOrder = ['subtitles', 'ocr', 'audio', 'clips'];
   let savedOrder = [];
   try {
-    const raw = localStorage.getItem(storageKey);
+    const raw = localStorage.getItem(LOCAL_VIDEO_TOOLS_ORDER);
     const parsed = raw ? JSON.parse(raw) : [];
     if (Array.isArray(parsed)) savedOrder = parsed.map((x) => String(x || '').trim()).filter(Boolean);
   } catch (_error) {
@@ -1529,10 +1574,10 @@ function initVideoToolsSorting(root = document) {
     const order = Array.from(host.querySelectorAll('.collapsible-section[data-section]'))
       .map((el) => String(el.dataset.section || '').trim())
       .filter(Boolean);
-    localStorage.setItem(storageKey, JSON.stringify(order));
+    localStorage.setItem(LOCAL_VIDEO_TOOLS_ORDER, JSON.stringify(order));
   };
 
-  const isInteractiveTarget = (target) => Boolean(target?.closest('input, button, a, select, textarea, label'));
+  const isInteractiveTarget = (target) => Boolean(target?.closest('input, button:not([data-tools-disclosure]), a, select, textarea, label'));
   const sectionElements = Array.from(host.querySelectorAll('.collapsible-section[data-section]'));
   let dragging = null;
 

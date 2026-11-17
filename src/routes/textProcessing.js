@@ -52,6 +52,7 @@ function registerTextProcessingRoutes(app, deps) {
     saveAssetVideoOcrMetadata,
     saveAssetPhotoOcrMetadata,
     publicUploadUrlToAbsolutePath,
+    isUploadArtifactPath,
     safeRmDir,
     cleanupAssetFiles,
     syncSubtitleCueIndexForAssetRow,
@@ -345,6 +346,32 @@ function registerTextProcessingRoutes(app, deps) {
       return res.json(mapped);
     } catch (_error) {
       return res.status(500).json({ error: 'Failed to load subtitle job' });
+    }
+  });
+
+  app.get('/api/assets/:id/photo-ocr/text', async (req, res) => {
+    try {
+      res.set('Cache-Control', 'private, no-store');
+      const loaded = await loadVisibleAssetRow(req, req.params.id);
+      if (loaded.status !== 200) return res.status(loaded.status).json({ error: loaded.error });
+
+      const sourceVersionId = String(req.query.sourceVersionId || '').trim();
+      const dc = loaded.row.dc_metadata || {};
+      const items = sanitizePhotoOcrItems(dc.photoOcrItems);
+      const latest = items.findLast((item) => item.sourceVersionId === sourceVersionId);
+      const legacy = !sourceVersionId && !items.length;
+      const ocrUrl = latest?.ocrUrl || (legacy ? String(dc.photoOcrUrl || '').trim() : '');
+      if (!ocrUrl) return res.json({ text: '', ocrLabel: '' });
+
+      const filePath = publicUploadUrlToAbsolutePath(ocrUrl);
+      if (!isUploadArtifactPath(filePath, 'ocr') || path.extname(filePath).toLowerCase() !== '.txt') {
+        return res.status(404).json({ error: 'Photo OCR text file not found' });
+      }
+      const text = await fs.promises.readFile(filePath, 'utf8');
+      return res.json({ text, ocrLabel: latest?.ocrLabel || String(dc.photoOcrLabel || '').trim() });
+    } catch (error) {
+      if (error?.code === 'ENOENT') return res.status(404).json({ error: 'Photo OCR text file not found' });
+      return res.status(500).json({ error: 'Failed to load photo OCR text' });
     }
   });
 
