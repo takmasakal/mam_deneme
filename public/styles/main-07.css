@@ -1366,3 +1366,74 @@ html[data-theme="dark"] .media-tools-workspace .subtitle-tools :is(button:not(.s
   border-color: #f0b75a;
   box-shadow: 0 0 0 1px rgba(240, 183, 90, 0.24) inset, 0 0 22px rgba(226, 166, 59, 0.24);
 }
+
+/* Keep audio playback controls visible in both the detail view and the tools workspace. */
+#panelDetail #assetDetail .audio-viewer-resizable > audio.asset-viewer:not(.audio-tools-media) {
+  display: block !important;
+  width: 100% !important;
+  height: 54px !important;
+  min-height: 54px !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+body.video-tools-page-mode .media-tools-workspace.audio-tools-page-body .video-main-col > .audio-custom-player-bar {
+  display: grid !important;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  min-height: 48px;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+body.video-tools-page-mode .media-tools-workspace.audio-tools-page-body .video-main-col > .audio-player-controls {
+  display: block !important;
+  min-height: 48px;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+
+body.video-tools-page-mode .media-tools-workspace.audio-tools-page-body .audio-player-controls .player-toolbar-row {
+  display: flex !important;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.media-tools-workspace .media-tools-subtitle-list-head > .audio-subtitle-size-control {
+  display: inline-flex !important;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-inline-start: auto;
+  white-space: nowrap;
+}
+
+.media-tools-workspace .audio-subtitle-size-control > button {
+  display: inline-flex !important;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  width: 32px !important;
+  min-width: 32px !important;
+  max-width: 32px;
+  height: 30px !important;
+  min-height: 30px !important;
+  padding: 0 !important;
+  border: 1px solid var(--media-tool-action-border) !important;
+  border-radius: 8px !important;
+  background: var(--media-tool-action-bg) !important;
+  color: var(--media-tool-action-text) !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+}
+
+.media-tools-workspace .audio-subtitle-size-control > span {
+  display: inline-grid;
+  min-width: 36px;
+  place-items: center;
+  font-size: 12px;
+  line-height: 1;
+}
