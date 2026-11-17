@@ -1368,7 +1368,7 @@ html[data-theme="dark"] .media-tools-workspace .subtitle-tools :is(button:not(.s
 }
 
 /* Keep audio playback controls visible in both the detail view and the tools workspace. */
-#panelDetail #assetDetail .audio-viewer-resizable > audio.asset-viewer:not(.audio-tools-media) {
+body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-viewer-resizable > audio.asset-viewer:not(.audio-tools-media) {
   display: block !important;
   width: 100% !important;
   height: 54px !important;
@@ -1436,4 +1436,47 @@ body.video-tools-page-mode .media-tools-workspace.audio-tools-page-body .audio-p
   place-items: center;
   font-size: 12px;
   line-height: 1;
+}
+
+/* Audio assets use a compact audio player, never the tall video preview frame. */
+body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-viewer-resizable {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  align-content: start;
+  gap: 8px;
+  width: 100% !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  resize: none !important;
+  overflow: visible !important;
+  box-sizing: border-box;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-viewer-resizable > .audio-subtitle-stage {
+  grid-row: 1;
+  width: 100%;
+  height: 112px !important;
+  min-height: 112px !important;
+  max-height: 112px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-viewer-resizable > audio.asset-viewer:not(.audio-tools-media) {
+  grid-row: 2;
+  display: block !important;
+  width: 100% !important;
+  height: 54px !important;
+  min-height: 54px !important;
+  max-height: 54px !important;
+  opacity: 1 !important;
+  pointer-events: auto !important;
 }

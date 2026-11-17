@@ -378,6 +378,9 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   const currentEl = byId('videoSubtitleCurrent');
   const itemsEl = byId('subtitleItems');
   const subtitleCount = root.querySelector('[data-subtitle-count]');
+  const audioSubtitleSizeDownBtn = byId('audioSubtitleSizeDownBtn');
+  const audioSubtitleSizeUpBtn = byId('audioSubtitleSizeUpBtn');
+  const audioSubtitleSizeValue = byId('audioSubtitleSizeValue');
   const overlayCheck = byId('subtitleOverlayCheck');
   const langInput = byId('subtitleLangInput');
   const labelInput = byId('subtitleLabelInput');
@@ -400,6 +403,26 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   let subtitleSuggestActive = -1;
   let subtitleSuggestTimer = null;
   const subtitleJobPollController = new AbortController();
+  let savedSubtitleSize = 0;
+  try { savedSubtitleSize = Number(localStorage.getItem(`mam:subtitle-font-size:${asset.id}`)) || 0; } catch (_error) {}
+  const initialSubtitleSize = savedSubtitleSize
+    || Number(mediaEl?.dataset?.subtitleFontSize)
+    || Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--mam-subtitle-font-size'))
+    || 24;
+  let audioSubtitleFontSize = Math.max(12, Math.min(64, Math.round(initialSubtitleSize)));
+  const applyAudioSubtitleFontSize = (nextSize) => {
+    audioSubtitleFontSize = Math.max(12, Math.min(64, Math.round(Number(nextSize) || 24)));
+    if (audioSubtitleSizeValue) audioSubtitleSizeValue.textContent = `${audioSubtitleFontSize}px`;
+    if (mediaEl) {
+      mediaEl.dataset.subtitleFontSize = String(audioSubtitleFontSize);
+      mediaEl.dispatchEvent(new CustomEvent('mam:subtitle-overlay-sync', {
+        detail: { asset, fontSize: audioSubtitleFontSize }
+      }));
+    }
+    try { localStorage.setItem(`mam:subtitle-font-size:${asset.id}`, String(audioSubtitleFontSize)); } catch (_error) {}
+  };
+  const onAudioSubtitleSizeDown = () => applyAudioSubtitleFontSize(audioSubtitleFontSize - 2);
+  const onAudioSubtitleSizeUp = () => applyAudioSubtitleFontSize(audioSubtitleFontSize + 2);
 
   const getLang = () => String(langInput.value || '').trim().toLowerCase().slice(0, 12) || 'tr';
   const updateZemberekVisibility = () => {
@@ -1021,6 +1044,9 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
     onSubtitleSearch();
   });
   overlayCheck?.addEventListener('change', onOverlayChange);
+  audioSubtitleSizeDownBtn?.addEventListener('click', onAudioSubtitleSizeDown);
+  audioSubtitleSizeUpBtn?.addEventListener('click', onAudioSubtitleSizeUp);
+  if (audioSubtitleSizeDownBtn || audioSubtitleSizeUpBtn) applyAudioSubtitleFontSize(audioSubtitleFontSize);
   if (isToolsWorkspace) mediaEl?.addEventListener('mam:subtitle-overlay-sync', syncSubtitleListPlayback);
   langInput.addEventListener('change', updateZemberekVisibility);
   audioStreamSelect.addEventListener('change', renderAudioChannelOptions);
@@ -1049,6 +1075,8 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
     searchInput.removeEventListener('input', queueSubtitleSuggest);
     searchInput.removeEventListener('focus', queueSubtitleSuggest);
     overlayCheck?.removeEventListener('change', onOverlayChange);
+    audioSubtitleSizeDownBtn?.removeEventListener('click', onAudioSubtitleSizeDown);
+    audioSubtitleSizeUpBtn?.removeEventListener('click', onAudioSubtitleSizeUp);
     if (isToolsWorkspace) mediaEl?.removeEventListener('mam:subtitle-overlay-sync', syncSubtitleListPlayback);
     langInput.removeEventListener('change', updateZemberekVisibility);
     audioStreamSelect.removeEventListener('change', renderAudioChannelOptions);
