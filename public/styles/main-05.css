@@ -1042,3 +1042,104 @@ body:not(.video-tools-page-mode) #assetDetail.video-detail-mode .collapsible-sec
   margin: 8px 0;
   flex-wrap: wrap;
 }
+
+#subtitleLangCodeField[hidden] {
+  display: none !important;
+}
+
+.subtitle-language-field > label,
+.subtitle-name-field > label {
+  color: var(--video-tools-muted, inherit);
+}
+
+.subtitle-lang-code-row {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.subtitle-language-code-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+#subtitleLangCodeField .subtitle-name-input {
+  width: min(82px, 100%) !important;
+  max-width: 82px;
+}
+
+.subtitle-name-control-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.subtitle-name-control-row .subtitle-name-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+
+#subtitleRenameBtn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.subtitle-language-code-label label {
+  font: inherit;
+}
+
+.subtitle-lang-hint-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.subtitle-lang-help-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.subtitle-lang-hint {
+  position: absolute;
+  z-index: 100;
+  top: 50%;
+  left: calc(100% + 9px);
+  width: 220px;
+  max-width: min(220px, calc(100vw - 32px));
+  padding: 9px 11px;
+  transform: translateY(-50%);
+  border: 1px solid var(--video-tools-border, #4c5667);
+  border-radius: 8px;
+  background: var(--video-tools-surface-raised, #172332);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  color: var(--video-tools-text, #e7edf6);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.subtitle-lang-hint[hidden] {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .subtitle-lang-hint {
+    top: calc(100% + 7px);
+    left: 0;
+    transform: none;
+  }
+}

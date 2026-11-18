@@ -652,12 +652,48 @@ body.video-tools-page-mode #media-tools-subtitles .media-tools-subtitle-workflow
 }
 
 .media-tools-workspace .media-tools-subtitle-fields {
-  grid-template-columns: minmax(110px, 165px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(96px, 130px) minmax(0, 1fr);
   align-items: end;
+}
+
+.media-tools-workspace .media-tools-subtitle-operations {
+  container: subtitle-operations / inline-size;
+}
+
+.media-tools-workspace .media-tools-subtitle-fields:has(> #subtitleLangCodeField:not([hidden])) {
+  grid-template-columns: minmax(96px, 130px) minmax(100px, 115px) minmax(0, 1fr);
+}
+
+.media-tools-workspace .media-tools-subtitle-fields :is(.tool-field > label, .subtitle-language-code-label) {
+  min-height: 18px;
+  color: var(--video-tools-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.media-tools-workspace .media-tools-subtitle-fields .subtitle-name-control-row .subtitle-name-input {
+  flex-basis: 0;
 }
 
 .media-tools-workspace .media-tools-subtitle-fields #subtitleRenameBtn {
   justify-self: start;
+}
+
+@container subtitle-operations (max-width: 400px) {
+  .media-tools-workspace .media-tools-subtitle-fields:has(> #subtitleLangCodeField:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) minmax(100px, 115px);
+  }
+
+  .media-tools-subtitle-fields:has(> #subtitleLangCodeField:not([hidden])) .subtitle-name-field {
+    grid-column: 1 / -1;
+  }
+}
+
+@container subtitle-operations (max-width: 280px) {
+  .media-tools-workspace .media-tools-subtitle-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .media-tools-workspace .media-tools-subtitle-workflows {
@@ -1339,7 +1375,6 @@ html[data-theme="light"] #panelDetail .media-tools-workspace .tc-out-label {
 }
 
 @media (max-width: 460px) {
-  .media-tools-workspace .media-tools-subtitle-fields,
   .media-tools-workspace .media-tools-subtitle-generation,
   .media-tools-workspace .tool-options-menu-ocr .ocr-flow-stage-body {
     grid-template-columns: minmax(0, 1fr);

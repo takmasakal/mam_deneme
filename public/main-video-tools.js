@@ -383,6 +383,10 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   const audioSubtitleSizeValue = byId('audioSubtitleSizeValue');
   const overlayCheck = byId('subtitleOverlayCheck');
   const langInput = byId('subtitleLangInput');
+  const langCodeInput = byId('subtitleLangCodeInput');
+  const langCodeField = byId('subtitleLangCodeField');
+  const langHintToggle = byId('subtitleLangHintToggle');
+  const langHint = byId('subtitleLangHint');
   const labelInput = byId('subtitleLabelInput');
   const modelSelect = byId('subtitleModelSelect');
   const audioStreamSelect = byId('subtitleAudioStreamSelect');
@@ -424,14 +428,32 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   const onAudioSubtitleSizeDown = () => applyAudioSubtitleFontSize(audioSubtitleFontSize - 2);
   const onAudioSubtitleSizeUp = () => applyAudioSubtitleFontSize(audioSubtitleFontSize + 2);
 
-  const getLang = () => String(langInput.value || '').trim().toLowerCase().slice(0, 12) || 'tr';
+  const getLang = () => (langInput.value === 'other'
+    ? String(langCodeInput?.value || '').trim().toLowerCase().slice(0, 12)
+    : String(langInput.value || '').trim().toLowerCase().slice(0, 12) || 'tr');
+  const isValidLang = (lang) => /^[a-z0-9-]{2,12}$/.test(String(lang || ''));
   const updateZemberekVisibility = () => {
     zemberekCheck.closest('label').hidden = getLang() !== 'tr';
   };
+  const updateLanguageControls = () => {
+    if (langCodeField) langCodeField.hidden = langInput.value !== 'other';
+    if (langInput.value !== 'other' && langHint && langHintToggle) {
+      langHint.hidden = true;
+      langHintToggle.setAttribute('aria-expanded', 'false');
+    }
+    updateZemberekVisibility();
+  };
+  const toggleLanguageCodeHint = () => {
+    if (!langHint || !langHintToggle) return;
+    langHint.hidden = !langHint.hidden;
+    langHintToggle.setAttribute('aria-expanded', String(!langHint.hidden));
+  };
   const subtitleLanguageName = (lang) => {
-    const key = String(lang || '').trim().toLowerCase();
+    const key = String(lang || '').trim().toLowerCase().replaceAll('_', '-').split('-')[0];
     if (key === 'tr' || key === 'tur') return t('subtitle_lang_turkish');
     if (key === 'en' || key === 'eng') return t('subtitle_lang_english');
+    if (key === 'de' || key === 'deu' || key === 'ger') return t('subtitle_lang_german');
+    if (key === 'fr' || key === 'fra' || key === 'fre') return t('subtitle_lang_french');
     return key || 'tr';
   };
   const getModel = () => modelSelect.value || 'large-v3-turbo';
@@ -680,6 +702,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       const primary = String(value || '').trim().toLowerCase().replaceAll('_', '-').split('-')[0];
       if (primary === 'tr' || primary === 'tur') return 'tr';
       if (primary === 'en' || primary === 'eng') return 'en';
+      if (primary === 'de' || primary === 'deu' || primary === 'ger') return 'de';
       return primary.replace(/[^a-z0-9]/g, '').slice(0, 12);
     };
     const activeByLang = asset.subtitleActiveByLang && typeof asset.subtitleActiveByLang === 'object'
@@ -831,6 +854,11 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       return;
     }
     const selectedLang = getLang();
+    if (!isValidLang(selectedLang)) {
+      alert(t('subtitle_language_code_required'));
+      langCodeInput?.focus();
+      return;
+    }
     const confirmMessage = t('subtitle_upload_lang_confirm')
       .replace('{lang}', subtitleLanguageName(selectedLang))
       .replace('{code}', selectedLang);
@@ -857,10 +885,15 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   };
 
   const onGenerate = async () => {
+    const lang = getLang();
+    if (!isValidLang(lang)) {
+      alert(t('subtitle_language_code_required'));
+      langCodeInput?.focus();
+      return;
+    }
     setBusy(true);
     try {
       const model = getModel();
-      const lang = getLang();
       const requestedLabel = String(labelInput.value || '').trim() || (model === 'small' ? 'auto-whisper' : model);
       const queued = await api(`/api/assets/${asset.id}/subtitles/generate`, {
         method: 'POST',
@@ -942,15 +975,21 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       alert(t('subtitle_name'));
       return;
     }
+    const lang = getLang();
+    if (!isValidLang(lang)) {
+      alert(t('subtitle_language_code_required'));
+      langCodeInput?.focus();
+      return;
+    }
     setBusy(true);
     try {
       const result = await api(`/api/assets/${asset.id}/subtitles`, {
         method: 'PATCH',
-        body: JSON.stringify({ subtitleUrl: asset.subtitleUrl, label: nextLabel, lang: getLang() })
+        body: JSON.stringify({ subtitleUrl: asset.subtitleUrl, label: nextLabel, lang })
       });
       applyAssetFromApi(result.asset);
       if (!asset.subtitleUrl) asset.subtitleUrl = result.subtitleUrl;
-      if (!asset.subtitleLang) asset.subtitleLang = result.subtitleLang || getLang();
+      if (!asset.subtitleLang) asset.subtitleLang = result.subtitleLang || lang;
       if (!asset.subtitleLabel) asset.subtitleLabel = result.subtitleLabel || nextLabel;
       applyTrack(asset.subtitleUrl, asset.subtitleLang, asset.subtitleLabel);
       renderSubtitleItems();
@@ -1048,10 +1087,12 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   audioSubtitleSizeUpBtn?.addEventListener('click', onAudioSubtitleSizeUp);
   if (audioSubtitleSizeDownBtn || audioSubtitleSizeUpBtn) applyAudioSubtitleFontSize(audioSubtitleFontSize);
   if (isToolsWorkspace) mediaEl?.addEventListener('mam:subtitle-overlay-sync', syncSubtitleListPlayback);
-  langInput.addEventListener('change', updateZemberekVisibility);
+  langInput.addEventListener('change', updateLanguageControls);
+  langHintToggle?.addEventListener('click', toggleLanguageCodeHint);
+  langCodeInput?.addEventListener('input', updateZemberekVisibility);
   audioStreamSelect.addEventListener('change', renderAudioChannelOptions);
 
-  updateZemberekVisibility();
+  updateLanguageControls();
   renderAudioStreamOptions();
 
   if (asset.subtitleUrl) {
@@ -1078,7 +1119,9 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
     audioSubtitleSizeDownBtn?.removeEventListener('click', onAudioSubtitleSizeDown);
     audioSubtitleSizeUpBtn?.removeEventListener('click', onAudioSubtitleSizeUp);
     if (isToolsWorkspace) mediaEl?.removeEventListener('mam:subtitle-overlay-sync', syncSubtitleListPlayback);
-    langInput.removeEventListener('change', updateZemberekVisibility);
+    langInput.removeEventListener('change', updateLanguageControls);
+    langHintToggle?.removeEventListener('click', toggleLanguageCodeHint);
+    langCodeInput?.removeEventListener('input', updateZemberekVisibility);
     audioStreamSelect.removeEventListener('change', renderAudioChannelOptions);
   };
 }

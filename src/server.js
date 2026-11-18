@@ -7415,6 +7415,7 @@ registerTextProcessingRoutes(app, {
   getLatestVideoOcrJobForAsset,
   getLatestMediaProcessingJobForAsset,
   sanitizeVideoOcrItems,
+  sanitizePhotoOcrItems,
   sanitizeSubtitleItems,
   saveAssetVideoOcrMetadata,
   saveAssetPhotoOcrMetadata,

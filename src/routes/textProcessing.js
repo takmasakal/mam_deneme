@@ -48,6 +48,7 @@ function registerTextProcessingRoutes(app, deps) {
     getLatestVideoOcrJobForAsset,
     getLatestMediaProcessingJobForAsset,
     sanitizeVideoOcrItems,
+    sanitizePhotoOcrItems,
     sanitizeSubtitleItems,
     saveAssetVideoOcrMetadata,
     saveAssetPhotoOcrMetadata,

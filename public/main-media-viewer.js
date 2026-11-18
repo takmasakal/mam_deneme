@@ -36,8 +36,8 @@ function subtitleToolsMarkup(asset, { audio = false, includeSectionHide, toolsWo
   const languageCode = savedLanguage.split(/[-_]/)[0];
   const subtitleLanguage = ['en', 'eng'].includes(languageCode) ? 'en'
     : ['tr', 'tur'].includes(languageCode) ? 'tr'
-    : savedLanguage || (currentLangRef.get() === 'tr' ? 'tr' : 'en');
-  const hasOtherLanguage = subtitleLanguage !== 'en' && subtitleLanguage !== 'tr';
+    : savedLanguage ? 'other' : (currentLangRef.get() === 'tr' ? 'tr' : 'en');
+  const otherLanguageCode = subtitleLanguage === 'other' ? languageCode : '';
   const hideControl = includeSectionHide
     ? `<label class="section-hide-toggle"><input type="checkbox" class="section-hide-check" /> ${t('hide_section')}</label>`
     : '';
@@ -81,16 +81,21 @@ function subtitleToolsMarkup(asset, { audio = false, includeSectionHide, toolsWo
       <div id="subtitleSearchResults" class="subtitle-items"></div>
     </div>
   `;
+  const rename = `<button type="button" id="subtitleRenameBtn" class="subtitle-workflow-control">${t('subtitle_save_name')}</button>`;
   const subtitleFields = `
-      <label class="tool-field" for="subtitleLangInput">
-        <span>${t('subtitle_lang')}</span>
+      <div class="tool-field subtitle-language-field">
+        <label for="subtitleLangInput">${t('subtitle_lang')}</label>
         <select id="subtitleLangInput" class="subtitle-lang-input">
           <option value="en"${subtitleLanguage === 'en' ? ' selected' : ''}>${t('subtitle_lang_english')}</option>
           <option value="tr"${subtitleLanguage === 'tr' ? ' selected' : ''}>${t('subtitle_lang_turkish')}</option>
-          ${hasOtherLanguage ? `<option value="${escapeHtml(subtitleLanguage)}" selected>${escapeHtml(subtitleLanguage)}</option>` : ''}
+          <option value="other"${subtitleLanguage === 'other' ? ' selected' : ''}>${t('subtitle_lang_other')}</option>
         </select>
-      </label>
-      <label class="tool-field" for="subtitleLabelInput"><span>${t('subtitle_name')}</span><input id="subtitleLabelInput" class="subtitle-name-input" type="text" maxlength="120" value="${escapeHtml(asset.subtitleLabel || '')}" /></label>
+      </div>
+      <div class="tool-field subtitle-lang-code-row" id="subtitleLangCodeField"${subtitleLanguage === 'other' ? '' : ' hidden'}>
+        <div class="subtitle-language-code-label"><label for="subtitleLangCodeInput">${t('subtitle_language_code')}</label><span class="subtitle-lang-help-wrap"><button type="button" id="subtitleLangHintToggle" class="subtitle-lang-hint-toggle" aria-label="${escapeHtml(t('subtitle_lang_code_help'))}" aria-expanded="false">i</button><span id="subtitleLangHint" class="subtitle-lang-hint" hidden>${escapeHtml(t('subtitle_lang_other_hint'))}</span></span></div>
+        <input id="subtitleLangCodeInput" class="subtitle-name-input" type="text" maxlength="12" value="${escapeHtml(otherLanguageCode)}" placeholder="${escapeHtml(t('subtitle_lang_code_placeholder'))}" autocomplete="off" />
+      </div>
+      <div class="tool-field subtitle-name-field"><label for="subtitleLabelInput">${t('subtitle_name')}</label><div class="subtitle-name-control-row"><input id="subtitleLabelInput" class="subtitle-name-input" type="text" maxlength="120" value="${escapeHtml(asset.subtitleLabel || '')}" />${rename}</div></div>
   `;
   const generationFields = `
       <label class="tool-field" for="subtitleModelSelect"><span>${t('subtitle_model')}</span><select id="subtitleModelSelect" class="subtitle-lang-input"><option value="small">${t('subtitle_model_small')}</option><option value="large-v3-turbo" selected>Whisper Large V3 Turbo (INT8)</option><option value="parakeet-tdt-0.6b-v3">NVIDIA Parakeet TDT 0.6B v3 (ONNX INT8)</option></select></label>
@@ -109,7 +114,6 @@ function subtitleToolsMarkup(asset, { audio = false, includeSectionHide, toolsWo
   `;
   const correction = `<label class="video-tools-check subtitle-backend-check tool-toggle-pill" ${subtitleLanguage === 'tr' ? '' : 'hidden'}><input id="subtitleZemberekCheck" type="checkbox" checked /> ${t('subtitle_use_zemberek')}</label>`;
   const generate = `<button type="button" id="subtitleGenerateBtn" class="subtitle-workflow-control">${t('subtitle_generate')}</button>`;
-  const rename = `<button type="button" id="subtitleRenameBtn" class="subtitle-workflow-control">${t('subtitle_save_name')}</button>`;
   return `
     <div class="subtitle-tools collapsible-section" data-section="subtitles">
       ${toolsWorkspace ? toolsSectionHeading('subtitles', t('subtitles'), overlayControl) : `
@@ -127,7 +131,6 @@ function subtitleToolsMarkup(asset, { audio = false, includeSectionHide, toolsWo
             <div class="media-tools-group media-tools-subtitle-operations">
               <div class="tool-grid media-tools-subtitle-fields">
                 ${subtitleFields}
-                ${rename}
               </div>
               <div class="media-tools-subtitle-workflows">
                 <section class="media-tools-subtitle-workflow" aria-labelledby="subtitleGenerateHeading">
@@ -157,7 +160,7 @@ function subtitleToolsMarkup(asset, { audio = false, includeSectionHide, toolsWo
           ${subtitleSearch}
           <div class="subtitle-tools-layout">
             <div class="tool-grid tool-grid-subtitle">${subtitleFields}${generationFields}</div>
-            <div class="tool-actions">${correction}${generate}${rename}${upload}</div>
+            <div class="tool-actions">${correction}${generate}${upload}</div>
           </div>
         `}
       </div>
