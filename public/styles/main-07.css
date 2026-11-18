@@ -115,6 +115,35 @@ body.video-tools-page-mode .media-tools-workspace .video-main-col {
   padding: 0;
 }
 
+body.video-tools-page-mode .media-tools-workspace .audio-viewer-resizable {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  align-content: start;
+  gap: 0;
+  width: 100% !important;
+  height: auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  resize: none !important;
+  overflow: visible !important;
+  box-sizing: border-box;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+}
+
+body.video-tools-page-mode .media-tools-workspace .audio-viewer-resizable > .audio-subtitle-stage {
+  width: 100%;
+  height: clamp(150px, 18vh, 210px) !important;
+  min-height: 150px !important;
+  max-height: 210px;
+  padding: 10px;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
 .media-tools-workspace .audio-subtitle-stage {
   height: clamp(142px, 24vh, 260px);
   border: 1px solid var(--video-tools-border);
