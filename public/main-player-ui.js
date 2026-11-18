@@ -16,7 +16,8 @@
       getDuration,
       ratioFromValue
     }) {
-      if (!(mediaEl instanceof HTMLMediaElement) || !(seekEl instanceof HTMLElement) || !(hostEl instanceof HTMLElement)) {
+      if (!(mediaEl instanceof HTMLMediaElement) || mediaEl.tagName.toLowerCase() !== 'video'
+        || !(seekEl instanceof HTMLElement) || !(hostEl instanceof HTMLElement)) {
         return { destroy: () => {} };
       }
 

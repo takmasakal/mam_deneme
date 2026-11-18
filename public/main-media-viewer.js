@@ -587,7 +587,7 @@ function initMediaViewerLoadingStates(root = document) {
       host.setAttribute('aria-busy', 'false');
       if (overlayText) overlayText.textContent = t('preview_not_available');
     };
-    let showLoadingTimer = setTimeout(() => host.classList.add('viewer-show-loading'), 3000);
+    const showLoadingTimer = setTimeout(() => host.classList.add('viewer-show-loading'), 3000);
     host.classList.add('viewer-is-loading');
     host.classList.remove('viewer-is-ready', 'viewer-load-failed');
     host.setAttribute('aria-busy', 'true');
