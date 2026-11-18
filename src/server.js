@@ -66,7 +66,9 @@ const {
 const { createSubtitleService } = require('./services/subtitleService');
 const {
   resolveSubtitleActiveByLang,
-  setActiveSubtitleForLanguage
+  setActiveSubtitleForLanguage,
+  getOriginalSubtitleVersionId,
+  updateSubtitleDefaults
 } = require('./services/subtitleSelectionService');
 const { registerOfficeRoutes } = require('./routes/office');
 const { registerAdminRoutes } = require('./routes/admin');
@@ -88,6 +90,7 @@ const {
   proxyJobs,
   subtitleJobs,
   videoOcrJobs,
+  photoOcrJobs,
   trackMediaJobProcess,
   cancelMediaJobRuntime,
   clearMediaJobRuntime,
@@ -981,8 +984,8 @@ function normalizeSubtitleLang(value) {
 function normalizeSubtitleBackend(value) {
   const raw = String(value || '').trim().toLowerCase();
   if (raw === 'translate' || raw === 'translation' || raw === 'marian') return 'translate';
-  return raw === 'whisperx' ? 'whisperx' : 'whisper';
   if (raw === 'sherpa-onnx') return raw;
+  return raw === 'whisperx' ? 'whisperx' : 'whisper';
 }
 
 function sanitizeSubtitleItems(value) {
@@ -2261,9 +2264,11 @@ async function saveAssetSubtitleMetadata(assetId, row, subtitleUrl, subtitleLang
     sourceVersionId: String(sourceVersionId || '').trim(),
     createdAt: new Date().toISOString()
   };
+  const originalVersionId = await getOriginalSubtitleVersionId(pool, assetId);
   const updatedRow = await mutateAssetDcMetadataAtomically(assetId, (existingDc) => {
     const items = sanitizeSubtitleItems(existingDc.subtitleItems);
     const storedItem = items.find((item) => String(item.subtitleUrl || '').trim() === url) || nextItem;
+    const previousItems = items.slice();
     if (!items.some((item) => String(item.subtitleUrl || '').trim() === url)) items.push(storedItem);
     const subtitleActiveByLang = setActiveSubtitleForLanguage(
       resolveSubtitleActiveByLang(existingDc, items),
@@ -2275,7 +2280,9 @@ async function saveAssetSubtitleMetadata(assetId, row, subtitleUrl, subtitleLang
       subtitleLang: lang,
       subtitleLabel: label,
       subtitleItems: items,
-      subtitleActiveByLang
+      subtitleActiveByLang,
+      subtitleOriginalVersionId: originalVersionId,
+      subtitleDefaultsByVersion: updateSubtitleDefaults(existingDc, previousItems, items, originalVersionId, storedItem)
     };
   });
   if (!updatedRow) throw new Error('Asset not found while saving subtitle metadata');
@@ -2302,7 +2309,7 @@ function getLatestVideoOcrJobForAsset(assetId) {
 
 function normalizeMediaJobType(value) {
   const raw = String(value || '').trim().toLowerCase();
-  if (raw === 'subtitle' || raw === 'video_ocr' || raw === 'proxy' || raw === 'metadata_enrichment') return raw;
+  if (raw === 'subtitle' || raw === 'video_ocr' || raw === 'photo_ocr' || raw === 'proxy' || raw === 'metadata_enrichment') return raw;
   return '';
 }
 
@@ -4236,10 +4243,10 @@ function buildEmptySubtitleError(job = {}) {
 
 async function transcribeMediaToVtt(inputPath, outputPath, options = {}) {
   const model = normalizeSubtitleModel(options.model || WHISPER_MODEL || 'small');
-  const audioStreamIndex = normalizeOptionalMediaIndex(options.audioStreamIndex);
   const backend = subtitleBackendForModel(model, options.backend || options.subtitleBackend || (options.useWhisperX ? 'whisperx' : 'whisper'));
   const scriptPath = path.join(__dirname, subtitleTranscriptionScript(backend));
   const lang = String(options.lang || '').trim().toLowerCase();
+  const audioStreamIndex = normalizeOptionalMediaIndex(options.audioStreamIndex);
   const audioChannelIndex = normalizeOptionalMediaIndex(options.audioChannelIndex);
   let preparedInputPath = inputPath;
   let cleanupPreparedInput = () => {};
@@ -4842,6 +4849,138 @@ async function extractPhotoOcrToText(inputPath, outputPath, options = {}) {
   } finally {
     safeRmDir(workDir);
   }
+}
+
+function queuePhotoOcrJob(row, options = {}) {
+  const assetId = String(row?.id || '').trim();
+  const inputPath = String(options.inputPath || '').trim();
+  if (!assetId || !inputPath || !fs.existsSync(inputPath)) {
+    throw new Error('Photo source file not found');
+  }
+  const jobId = nanoid();
+  const ocrLang = String(options.ocrLang || 'eng+tur').trim() || 'eng+tur';
+  const sourceVersionId = String(options.sourceVersionId || '').trim();
+  const sourceType = String(options.sourceType || '').trim().toLowerCase();
+  const sourceFileName = String(options.sourceFileName || row.file_name || row.title || 'photo').trim();
+  const requestedLabel = String(options.ocrLabel || '').trim()
+    || `${path.basename(sourceFileName, path.extname(sourceFileName))}-photo-ocr`;
+  const ocrLabel = sanitizeFileName(requestedLabel.replace(/\.txt$/i, '')) || 'photo-ocr';
+  const now = new Date().toISOString();
+  const job = {
+    jobId,
+    assetId,
+    inputPath,
+    sourceVersionId,
+    sourceType,
+    sourceFileName,
+    ocrLang,
+    ocrLabel,
+    status: 'queued',
+    progress: 5,
+    progressPhase: 'queued',
+    resultUrl: '',
+    resultPath: '',
+    ocrEngine: '',
+    lineCount: 0,
+    segmentCount: 0,
+    error: '',
+    createdAt: now,
+    startedAt: '',
+    updatedAt: now,
+    finishedAt: ''
+  };
+  photoOcrJobs.set(jobId, job);
+
+  const persist = () => upsertMediaProcessingJobSafe({
+    jobId: job.jobId,
+    assetId: job.assetId,
+    jobType: 'photo_ocr',
+    status: job.status,
+    requestPayload: {
+      sourceVersionId: job.sourceVersionId,
+      sourceType: job.sourceType,
+      sourceFileName: job.sourceFileName,
+      ocrLang: job.ocrLang,
+      ocrLabel: job.ocrLabel
+    },
+    resultPayload: {
+      progressPhase: job.progressPhase,
+      ocrLabel: job.ocrLabel,
+      ocrEngine: job.ocrEngine,
+      lineCount: job.lineCount,
+      segmentCount: job.segmentCount,
+      resultUrl: job.resultUrl,
+      sourceVersionId: job.sourceVersionId,
+      sourceFileName: job.sourceFileName
+    },
+    errorText: job.error,
+    progress: job.progress,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+    startedAt: job.startedAt,
+    finishedAt: job.finishedAt
+  }).finally(() => {
+    systemHealthCache.value = null;
+    systemHealthCache.expiresAt = 0;
+  });
+
+  persist();
+  // Reuse the existing OCR concurrency limit so still-image recognition cannot
+  // saturate the OCR worker independently of video OCR.
+  scheduleMediaJobRun('video_ocr', jobId, async () => {
+    if (job.status !== 'queued') return;
+    job.status = 'running';
+    job.progress = 10;
+    job.progressPhase = 'preparing_image';
+    job.startedAt = new Date().toISOString();
+    job.updatedAt = job.startedAt;
+    await persist();
+    try {
+      const storedName = `${Date.now()}-${nanoid()}-${job.ocrLabel}.txt`;
+      const out = buildArtifactPath('ocr', storedName, row.created_at);
+      job.progressPhase = 'recognizing_image';
+      job.progress = 25;
+      job.updatedAt = new Date().toISOString();
+      await persist();
+      const result = await aiExecutionService.extractPhotoOcr(job.inputPath, out.absolutePath, { ocrLang: job.ocrLang });
+      const latestResult = await pool.query('SELECT * FROM assets WHERE id = $1 LIMIT 1', [job.assetId]);
+      const latestRow = latestResult.rows[0];
+      if (!latestRow) throw new Error('Asset no longer exists');
+      job.progressPhase = 'saving';
+      job.progress = 90;
+      job.updatedAt = new Date().toISOString();
+      await persist();
+      const saved = await saveAssetPhotoOcrMetadata(job.assetId, latestRow, {
+        resultUrl: out.publicUrl,
+        ocrLabel: job.ocrLabel,
+        sourceVersionId: job.sourceVersionId,
+        sourceType: job.sourceType,
+        sourceFileName: job.sourceFileName,
+        ocrEngine: result.engine || 'paddle',
+        ocrLang: job.ocrLang,
+        lineCount: result.lines,
+        segmentCount: result.segments
+      });
+      job.resultUrl = out.publicUrl;
+      job.resultPath = out.absolutePath;
+      job.ocrEngine = result.engine || 'paddle';
+      job.lineCount = Number(result.lines || 0);
+      job.segmentCount = Number(result.segments || 0);
+      job.ocrLabel = saved.item?.ocrLabel || `${job.ocrLabel}.txt`;
+      job.status = 'completed';
+      job.progress = 100;
+      job.progressPhase = 'completed';
+    } catch (error) {
+      job.status = 'failed';
+      job.progress = 0;
+      job.progressPhase = 'failed';
+      job.error = String(error?.message || 'Photo OCR extraction failed').slice(0, 900);
+    }
+    job.finishedAt = new Date().toISOString();
+    job.updatedAt = job.finishedAt;
+    await persist();
+  });
+  return job;
 }
 
 function wordsToSimpleLine(words = []) {
@@ -7073,6 +7212,7 @@ registerAdminRoutes(app, {
   proxyJobs,
   subtitleJobs,
   videoOcrJobs,
+  photoOcrJobs,
   metadataEnrichmentService,
   processingExecutionHealth: {
     ai: () => aiExecutionService.health(),
@@ -7211,15 +7351,19 @@ registerTextProcessingRoutes(app, {
   mapSubtitleJobFromDbRow,
   mapVideoOcrJobFromDbRow,
   queueVideoOcrJob,
+  queuePhotoOcrJob,
   extractPhotoOcrToText,
   videoOcrJobs,
+  photoOcrJobs,
   getLatestVideoOcrJobForAsset,
   getLatestMediaProcessingJobForAsset,
   sanitizeVideoOcrItems,
+  sanitizePhotoOcrItems,
   sanitizeSubtitleItems,
   saveAssetVideoOcrMetadata,
   saveAssetPhotoOcrMetadata,
   publicUploadUrlToAbsolutePath,
+  isUploadArtifactPath,
   safeRmDir,
   cleanupAssetFiles,
   SUBTITLES_DIR,
@@ -7240,6 +7384,7 @@ registerTextProcessingRoutes(app, {
 
 registerAssetRoutes(app, {
   pool,
+  detectAuditClient,
   WORKFLOW,
   requireAssetDelete,
   requireMetadataEdit,

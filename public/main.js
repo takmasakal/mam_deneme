@@ -672,10 +672,18 @@ let i18n = {
     download_proxy: 'Download Proxy',
     video_native_audio: 'Native video audio mode is active.',
     subtitles: 'Subtitles',
-    subtitle_lang: 'Lang',
+    subtitle_lang: 'Language',
     subtitle_lang_turkish: 'Turkish',
     subtitle_lang_english: 'English',
-    subtitle_upload_lang_confirm: 'You are about to upload {lang} subtitle ({code}). To change it, enter the required abbreviation in the Lang field.',
+    subtitle_lang_other: 'Other',
+    subtitle_language_code: 'Language code',
+    subtitle_lang_other_hint: 'Use de for German or fr for French. You can enter any supported language code.',
+    subtitle_lang_code_placeholder: 'e.g. de',
+    subtitle_lang_code_help: 'Show language code examples',
+    subtitle_lang_german: 'German',
+    subtitle_lang_french: 'French',
+    subtitle_language_code_required: 'Enter a valid language code (for example, de or fr).',
+    subtitle_upload_lang_confirm: 'Upload this subtitle as {lang} ({code})? To use a different language, change the selection in the Language menu.',
     subtitle_none: 'No subtitle loaded',
     subtitle_loaded: 'Subtitle loaded',
     subtitle_upload: 'Upload Subtitle',
@@ -725,6 +733,7 @@ let i18n = {
     subtitle_choose_language: 'Choose subtitle language',
     subtitle_lang_turkish_short: 'Tur',
     subtitle_lang_english_short: 'Eng',
+    subtitle_lang_german_short: 'Ger',
     asset_artifacts: 'Available artifacts',
     video_ocr: 'Video OCR',
     video_ocr_interval: 'Interval (sec)',
@@ -803,8 +812,11 @@ let i18n = {
     photo_ocr_label: 'OCR file name',
     photo_ocr_extract: 'Extract OCR',
     photo_ocr_running: 'Extracting photo OCR...',
+    photo_ocr_queued: 'Photo OCR queued. It will continue in the background if this window closes.',
     photo_ocr_done: 'Photo OCR completed.',
     photo_ocr_failed: 'Photo OCR failed.',
+    photo_ocr_loading_text: 'Loading saved OCR text…',
+    photo_ocr_text_load_failed: 'Could not load saved OCR text.',
     photo_ocr_result: 'OCR result',
     photo_ocr_no_result: 'No OCR text yet.',
     fullscreen_overlay_settings: 'Overlay Settings',
@@ -1091,7 +1103,15 @@ let i18n = {
     subtitle_lang: 'Dil',
     subtitle_lang_turkish: 'Türkçe',
     subtitle_lang_english: 'İngilizce',
-    subtitle_upload_lang_confirm: '{lang} altyazı yüklemek üzeresiniz ({code}). Dili değiştirmek için Dil alanına gerekli kısaltmayı girin.',
+    subtitle_lang_other: 'Diğer',
+    subtitle_language_code: 'Dil kodu',
+    subtitle_lang_other_hint: 'Almanca için de, Fransızca için fr yazın. Desteklenen başka bir dil kodu da girebilirsiniz.',
+    subtitle_lang_code_placeholder: 'örn. de',
+    subtitle_lang_code_help: 'Dil kodu örneklerini göster',
+    subtitle_lang_german: 'Almanca',
+    subtitle_lang_french: 'Fransızca',
+    subtitle_language_code_required: 'Geçerli bir dil kodu girin (örneğin de veya fr).',
+    subtitle_upload_lang_confirm: 'Bu altyazı {lang} ({code}) olarak yüklensin mi? Başka bir dil için Dil menüsündeki seçimi değiştirin.',
     subtitle_none: 'Yüklü altyazı yok',
     subtitle_loaded: 'Altyazı yüklendi',
     subtitle_upload: 'Altyazı Yükle',
@@ -1141,6 +1161,7 @@ let i18n = {
     subtitle_choose_language: 'Altyazı dilini seç',
     subtitle_lang_turkish_short: 'Tür',
     subtitle_lang_english_short: 'İng',
+    subtitle_lang_german_short: 'Alm',
     asset_artifacts: 'Mevcut çıktılar',
     video_ocr: 'Video OCR',
     video_ocr_interval: 'Aralık (sn)',
@@ -1219,8 +1240,11 @@ let i18n = {
     photo_ocr_label: 'OCR dosya adı',
     photo_ocr_extract: 'OCR çıkar',
     photo_ocr_running: 'Fotoğraf OCR çıkarılıyor...',
+    photo_ocr_queued: 'Fotoğraf OCR kuyruğa alındı. Bu pencere kapansa da arka planda sürecek.',
     photo_ocr_done: 'Fotoğraf OCR tamamlandı.',
     photo_ocr_failed: 'Fotoğraf OCR başarısız.',
+    photo_ocr_loading_text: 'Kayıtlı OCR metni yükleniyor…',
+    photo_ocr_text_load_failed: 'Kayıtlı OCR metni yüklenemedi.',
     photo_ocr_result: 'OCR sonucu',
     photo_ocr_no_result: 'Henüz OCR metni yok.',
     fullscreen_overlay_settings: 'Overlay Ayarları',
@@ -1636,9 +1660,9 @@ async function loadCurrentUser() {
     const displayName = String(me.displayName || '').trim();
     const email = String(me.email || '').trim();
     const canAccessAdmin = toStrictBool(me.canAccessAdmin, toStrictBool(me.isAdmin, false));
+    currentUserCanAccessS3Sharing = toStrictBool(me.canAccessS3Sharing, canAccessAdmin);
     const canAccessTextAdmin = toStrictBool(me.canAccessTextAdmin, canAccessAdmin);
     const canEditMetadata = toStrictBool(me.canEditMetadata, false);
-    currentUserCanAccessS3Sharing = toStrictBool(me.canAccessS3Sharing, canAccessAdmin);
     const canEditOffice = toStrictBool(me.canEditOffice, false);
     const canDeleteAssets = toStrictBool(me.canDeleteAssets, toStrictBool(me.isAdmin, false));
     const canUsePdfAdvancedTools = toStrictBool(me.canUsePdfAdvancedTools, toStrictBool(me.isAdmin, false));
@@ -1678,9 +1702,9 @@ async function loadCurrentUser() {
     });
   } catch (_error) {
     currentUserCanAccessAdmin = false;
+    currentUserCanAccessS3Sharing = false;
     currentUserCanEditMetadata = false;
     currentUserCanEditOffice = false;
-    currentUserCanAccessS3Sharing = false;
     currentUserCanDeleteAssets = false;
     currentUserCanUsePdfAdvancedTools = false;
     currentUserCanAccessAdvancedSearch = false;
@@ -2136,9 +2160,9 @@ const assetBrowserModule = window.createMainAssetBrowserModule({
   searchStateRef: {
     get currentSearchDidYouMean() { return currentSearchDidYouMean; },
     get currentSearchQuery() { return currentSearchQuery; },
+    get currentTagQuery() { return currentTagQuery; },
     get currentSearchFuzzyUsed() { return currentSearchFuzzyUsed; },
     get currentOcrDidYouMean() { return currentOcrDidYouMean; },
-    get currentTagQuery() { return currentTagQuery; },
     get currentOcrQuery() { return currentOcrQuery; },
     get currentOcrFuzzyUsed() { return currentOcrFuzzyUsed; },
     get currentSubtitleDidYouMean() { return currentSubtitleDidYouMean; },
@@ -2283,9 +2307,9 @@ detailModule = window.createMainDetailModule({
   currentUserCanUsePdfAdvancedTools: () => currentUserCanUsePdfAdvancedTools,
   currentUserCanEditOffice: () => currentUserCanEditOffice,
   currentUserCanAccessAdmin: () => currentUserCanAccessAdmin,
+  currentUserCanAccessS3Sharing: () => currentUserCanAccessS3Sharing,
   currentUserCanDeleteAssets: () => currentUserCanDeleteAssets,
   currentUserCanDeleteAssetInUi,
-  currentUserCanAccessS3Sharing: () => currentUserCanAccessS3Sharing,
   currentUserOwnsAsset,
   currentUserCanEditMetadata: () => currentUserCanEditMetadata,
   currentLang: () => currentLang,
@@ -2327,10 +2351,15 @@ function initDetailSubtitleLanguagePicker(asset, root = assetDetail) {
   const picker = root.querySelector('.detail-subtitle-language-picker');
   if (!picker) return;
   if (picker.__outsideCloseHandler) document.removeEventListener('click', picker.__outsideCloseHandler, true);
+  if (picker.__scrollCloseHandler) document.removeEventListener('scroll', picker.__scrollCloseHandler, true);
   picker.__outsideCloseHandler = (event) => {
     if (picker.open && !picker.contains(event.target)) picker.open = false;
   };
+  picker.__scrollCloseHandler = () => {
+    if (picker.open) picker.open = false;
+  };
   document.addEventListener('click', picker.__outsideCloseHandler, true);
+  document.addEventListener('scroll', picker.__scrollCloseHandler, true);
   const applyVisibility = (enabled) => {
     setSubtitleOverlayEnabled(asset.id, enabled);
     syncSubtitleOverlayInOpenPlayers(asset);
@@ -2562,10 +2591,10 @@ const assetsModule = window.createMainAssetsModule({
   searchStateRef: {
     get currentSearchQuery() { return currentSearchQuery; },
     set currentSearchQuery(next) { currentSearchQuery = next; },
-    get currentOcrQuery() { return currentOcrQuery; },
-    set currentOcrQuery(next) { currentOcrQuery = next; },
     get currentTagQuery() { return currentTagQuery; },
     set currentTagQuery(next) { currentTagQuery = next; },
+    get currentOcrQuery() { return currentOcrQuery; },
+    set currentOcrQuery(next) { currentOcrQuery = next; },
     get currentSubtitleQuery() { return currentSubtitleQuery; },
     set currentSubtitleQuery(next) { currentSubtitleQuery = next; },
     get currentClipQuery() { return currentClipQuery; },
@@ -2645,6 +2674,7 @@ const detailVersionActionsModule = window.createMainDetailVersionActions({
       const primary = String(value || '').trim().toLowerCase().replaceAll('_', '-').split('-')[0];
       if (primary === 'tr' || primary === 'tur') return 'tr';
       if (primary === 'en' || primary === 'eng') return 'en';
+      if (primary === 'de' || primary === 'deu' || primary === 'ger') return 'de';
       return primary.replace(/[^a-z0-9]/g, '').slice(0, 12);
     };
     const versionSubtitleActiveByLang = {};
@@ -2665,12 +2695,12 @@ const detailVersionActionsModule = window.createMainDetailVersionActions({
       : mediaUrl;
     const previewAsset = {
       ...asset,
-      subtitleUrl: String(selectedVersionSubtitle?.subtitleUrl || '').trim(),
-      subtitleLang: String(selectedVersionSubtitle?.subtitleLang || '').trim(),
       type: versionIsVideo ? 'video' : 'audio',
       mimeType: String(version?.snapshotMimeType || version?.mimeType || (versionIsVideo ? 'video/mp4' : 'audio/mpeg')),
       fileName: String(version?.snapshotFileName || version?.fileName || ''),
       defaultVersionId: versionId,
+      subtitleUrl: String(selectedVersionSubtitle?.subtitleUrl || '').trim(),
+      subtitleLang: String(selectedVersionSubtitle?.subtitleLang || '').trim(),
       subtitleLabel: String(selectedVersionSubtitle?.subtitleLabel || '').trim(),
       subtitleItems: versionSubtitleItems,
       subtitleActiveByLang: versionSubtitleActiveByLang,
@@ -2678,10 +2708,10 @@ const detailVersionActionsModule = window.createMainDetailVersionActions({
       proxyUrl: versionIsVideo ? effectiveMediaUrl : asset.proxyUrl,
       thumbnailUrl: versionIsVideo ? posterUrl : asset.thumbnailUrl
     };
-    if (versionIsVideo || !mediaEl || actualTag !== expectedTag) {
     assetDetail.classList.toggle('video-detail-mode', versionIsVideo);
     assetDetail.classList.toggle('audio-detail-mode', versionIsAudio);
     panelDetail?.classList.toggle('panel-video-detail', versionIsVideo);
+    if (versionIsVideo || !mediaEl || actualTag !== expectedTag) {
       activePlayerCleanup?.();
       activePlayerCleanup = null;
       activeViewerLoadingCleanup?.();
@@ -2756,10 +2786,10 @@ const detailAssetActionsModule = window.createMainDetailAssetActions({
   canEditMetadata: () => currentUserCanEditMetadata,
   canEditOffice: () => currentUserCanEditOffice,
   canUsePdfAdvancedTools: () => currentUserCanUsePdfAdvancedTools,
+  canShareS3: () => currentUserCanAccessS3Sharing,
   canDeleteAsset: currentUserCanDeleteAssetInUi,
   onPermanentDeleteSuccess: async (assetId) => {
     const wasSelected = selectedAssetId === assetId;
-  canShareS3: () => currentUserCanAccessS3Sharing,
     selectedAssetIds.delete(assetId);
     await loadAssets();
     if (wasSelected) {
@@ -2794,30 +2824,15 @@ function focusCutRowInDetail(root = document, cutId = '') {
   return detailModule.focusCutRowInDetail(root, cutId);
 }
 
-function latestPhotoOcrText(asset, sourceVersionId = '') {
-  const dc = asset?.dcMetadata && typeof asset.dcMetadata === 'object' ? asset.dcMetadata : {};
-  const items = Array.isArray(asset?.photoOcrItems) && asset.photoOcrItems.length
-    ? asset.photoOcrItems
-    : (Array.isArray(dc.photoOcrItems) ? dc.photoOcrItems : []);
-  const sourceId = String(sourceVersionId || '').trim();
-  const matchingItems = sourceId
-    ? items.filter((item) => String(item?.sourceVersionId || '').trim() === sourceId)
-    : items.filter((item) => !String(item?.sourceVersionId || '').trim());
-  const latest = matchingItems.length ? matchingItems[matchingItems.length - 1] : null;
-  const label = String(latest?.ocrLabel || (sourceId ? '' : asset?.photoOcrLabel || dc.photoOcrLabel) || '').trim();
-  const url = String(latest?.ocrUrl || (sourceId ? '' : asset?.photoOcrUrl || dc.photoOcrUrl) || '').trim();
-  return { label, url };
-}
-
 function openPhotoOcrDialog(asset, options = {}) {
   const sourceVersionId = String(options.sourceVersionId || '').trim();
   const sourceFileName = String(options.sourceFileName || '').trim();
   if (!asset || (!sourceVersionId && !isImage(asset))) return;
   const existing = document.getElementById('photoOcrModalBackdrop');
   if (existing) existing.remove();
-  const current = latestPhotoOcrText(asset, sourceVersionId);
+  const ocrPath = `/api/assets/${encodeURIComponent(asset.id)}/photo-ocr`;
   const imgUrl = String(options.imageUrl || asset.proxyUrl || asset.mediaUrl || '').trim();
-  const labelValue = String(current.label || `${sourceFileName || asset.title || 'photo'}-ocr`).replace(/\.txt$/i, '');
+  const labelValue = `${sourceFileName || asset.title || 'photo'}-ocr`;
   const backdrop = document.createElement('div');
   backdrop.id = 'photoOcrModalBackdrop';
   backdrop.className = 'clip-modal-backdrop photo-ocr-modal-backdrop';
@@ -2827,17 +2842,31 @@ function openPhotoOcrDialog(asset, options = {}) {
         <h4>${escapeHtml(t('photo_ocr_title'))}</h4>
         <button type="button" class="photo-ocr-close" aria-label="${escapeHtml(t('close'))}">×</button>
       </div>
-      ${sourceVersionId ? `<div class="asset-meta photo-ocr-source-badge">${escapeHtml(t('photo_ocr_attachment_source').replace('{name}', sourceFileName || sourceVersionId))}</div>` : ''}
-      <div class="photo-ocr-preview-wrap">
-        <img class="photo-ocr-preview" src="${escapeHtml(imgUrl)}" alt="${escapeHtml(asset.title || '')}" />
+      <div class="photo-ocr-body">
+        ${sourceVersionId ? `<div class="asset-meta photo-ocr-source-badge">${escapeHtml(t('photo_ocr_attachment_source').replace('{name}', sourceFileName || sourceVersionId))}</div>` : ''}
+        <div class="photo-ocr-layout">
+          <div class="photo-ocr-preview-wrap">
+            <img class="photo-ocr-preview" src="${escapeHtml(imgUrl)}" alt="${escapeHtml(asset.title || '')}" />
+          </div>
+          <div class="photo-ocr-tools">
+            <section class="photo-ocr-panel" aria-labelledby="photoOcrOptionsHeading">
+              <h5 id="photoOcrOptionsHeading" class="photo-ocr-panel-title">${escapeHtml(t('tool_options'))}</h5>
+              <div class="photo-ocr-controls">
+                <label>${escapeHtml(t('photo_ocr_lang'))}<input id="photoOcrLangInput" type="text" value="eng+tur" /></label>
+                <label>${escapeHtml(t('photo_ocr_label'))}<input id="photoOcrLabelInput" type="text" value="${escapeHtml(labelValue)}" /></label>
+                <button type="button" id="photoOcrExtractBtn" disabled>${escapeHtml(t('photo_ocr_extract'))}</button>
+              </div>
+            </section>
+            <section class="photo-ocr-panel" aria-labelledby="photoOcrResultHeading">
+              <h5 id="photoOcrResultHeading" class="photo-ocr-panel-title">${escapeHtml(t('photo_ocr_result'))}</h5>
+              <div class="photo-ocr-result">
+                <div id="photoOcrStatus" role="status">${escapeHtml(t('photo_ocr_loading_text'))}</div>
+                <textarea id="photoOcrResultText" aria-labelledby="photoOcrResultHeading" readonly></textarea>
+              </div>
+            </section>
+          </div>
+        </div>
       </div>
-      <div class="photo-ocr-controls">
-        <label>${escapeHtml(t('photo_ocr_lang'))}<input id="photoOcrLangInput" type="text" value="eng+tur" /></label>
-        <label>${escapeHtml(t('photo_ocr_label'))}<input id="photoOcrLabelInput" type="text" value="${escapeHtml(labelValue)}" /></label>
-        <button type="button" id="photoOcrExtractBtn">${escapeHtml(t('photo_ocr_extract'))}</button>
-      </div>
-      <div id="photoOcrStatus" class="asset-meta">${escapeHtml(current.url ? t('photo_ocr_done') : t('photo_ocr_no_result'))}</div>
-      <label class="photo-ocr-result-label">${escapeHtml(t('photo_ocr_result'))}<textarea id="photoOcrResultText" readonly>${escapeHtml(current.url || '')}</textarea></label>
     </div>
   `;
   document.body.appendChild(backdrop);
@@ -2847,50 +2876,67 @@ function openPhotoOcrDialog(asset, options = {}) {
     if (event.target === backdrop) close();
   });
   const runBtn = backdrop.querySelector('#photoOcrExtractBtn');
-  runBtn?.addEventListener('click', async () => {
-    const status = backdrop.querySelector('#photoOcrStatus');
-    const resultText = backdrop.querySelector('#photoOcrResultText');
+  const status = backdrop.querySelector('#photoOcrStatus');
+  const resultText = backdrop.querySelector('#photoOcrResultText');
+  const labelInput = backdrop.querySelector('#photoOcrLabelInput');
+  const showResult = (rawText) => {
+    const text = String(rawText || '').replace(/^\[\d{2}:\d{2}:\d{2}(?:[.,]\d+)?(?:[ \t]*-->[ \t]*\d{2}:\d{2}:\d{2}(?:[.,]\d+)?)?\][ \t]*/gm, '').trim();
+    resultText.value = text;
+    status.textContent = t(text ? 'photo_ocr_done' : 'photo_ocr_no_result');
+  };
+
+  const sourceQuery = sourceVersionId ? `?${new URLSearchParams({ sourceVersionId })}` : '';
+  api(`${ocrPath}/text${sourceQuery}`)
+    .then((saved) => {
+      if (!backdrop.isConnected) return;
+      if (saved.ocrLabel && labelInput.value === labelValue) labelInput.value = saved.ocrLabel.replace(/\.txt$/i, '');
+      showResult(saved.text);
+    })
+    .catch(() => {
+      if (backdrop.isConnected) status.textContent = t('photo_ocr_text_load_failed');
+    })
+    .finally(() => {
+      if (backdrop.isConnected) runBtn.disabled = false;
+    });
+
+  runBtn.addEventListener('click', async () => {
     runBtn.disabled = true;
-    if (status) status.textContent = t('photo_ocr_running');
+    if (status) status.textContent = t('photo_ocr_queued');
     try {
       const payload = {
         ocrLang: String(backdrop.querySelector('#photoOcrLangInput')?.value || 'eng+tur').trim() || 'eng+tur',
-        ocrLabel: String(backdrop.querySelector('#photoOcrLabelInput')?.value || '').trim(),
+        ocrLabel: labelInput.value.trim(),
         ...(sourceVersionId ? { sourceVersionId } : {})
       };
-      const result = await api(`/api/assets/${encodeURIComponent(asset.id)}/photo-ocr/extract`, {
+      const queued = await api(`${ocrPath}/extract`, {
         method: 'POST',
         body: JSON.stringify(payload)
       });
-      if (status) status.textContent = t('photo_ocr_done');
-      if (resultText) resultText.value = String(result?.text || '');
-      await loadAssets();
-      await openAsset(asset.id, workflow);
+      const jobId = String(queued?.jobId || '').trim();
+      if (!jobId) throw new Error('Photo OCR job was not queued');
+      while (backdrop.isConnected) {
+        const result = await api(`${ocrPath}/jobs/${encodeURIComponent(jobId)}`);
+        if (!backdrop.isConnected) break;
+        if (result.status === 'completed') {
+          showResult(result.text);
+          await loadAssets();
+          if (backdrop.isConnected && selectedAssetId === asset.id) await openAsset(asset.id, workflow);
+          break;
+        }
+        if (result.status === 'failed' || result.status === 'cancelled') {
+          throw new Error(result.error || result.status);
+        }
+        if (status) status.textContent = t(result.status === 'queued' ? 'photo_ocr_queued' : 'photo_ocr_running');
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
     } catch (error) {
-      if (status) status.textContent = `${t('photo_ocr_failed')}: ${String(error?.message || error)}`;
+      if (backdrop.isConnected && status) status.textContent = `${t('photo_ocr_failed')}: ${String(error?.message || error)}`;
     } finally {
-      runBtn.disabled = false;
+      if (backdrop.isConnected) runBtn.disabled = false;
     }
   });
 }
 
-async function openAsset(id, workflow, options = {}) {
-  const detailRequest = detailRequestCoordinator.begin(id);
-  if (isVideoToolsPageMode) {
-    panelVisibility.panelIngest = false;
-    panelVisibility.panelAssets = false;
-    panelVisibility.panelDetail = true;
-  }
-  setPanelVisible('panelDetail', true);
-
-  let asset;
-  try {
-    asset = await api(`/api/assets/${id}`, { signal: detailRequest.signal });
-  } catch (error) {
-    if (detailRequest.isCancelled() || detailRequestCoordinator.isAbortError(error)) return null;
-    throw error;
-  }
-  if (!detailRequest.isCurrent()) return null;
 function openOfficeLeaveDialog() {
   return dialogsModule.openOfficeLeaveDialog();
 }
@@ -2901,7 +2947,7 @@ function currentOfficeFrame() {
 }
 
 function currentPdfFrame() {
-  const frame = assetDetail.querySelector('#pdfViewerFrame, #docViewerFrame');
+  const frame = assetDetail.querySelector('#docViewerFrame');
   return frame?.getAttribute('src')?.startsWith('/pdf-viewer.html?') ? frame : null;
 }
 
@@ -2920,8 +2966,25 @@ window.addEventListener('beforeunload', (event) => {
   event.returnValue = '';
 });
 
-  detailRequestCoordinator.complete(detailRequest);
+async function openAsset(id, workflow, options = {}) {
   if (!await confirmOfficeDetailLeave()) return null;
+  const detailRequest = detailRequestCoordinator.begin(id);
+  if (isVideoToolsPageMode) {
+    panelVisibility.panelIngest = false;
+    panelVisibility.panelAssets = false;
+    panelVisibility.panelDetail = true;
+  }
+  setPanelVisible('panelDetail', true);
+
+  let asset;
+  try {
+    asset = await api(`/api/assets/${id}`, { signal: detailRequest.signal });
+  } catch (error) {
+    if (detailRequest.isCancelled() || detailRequestCoordinator.isAbortError(error)) return null;
+    throw error;
+  }
+  if (!detailRequest.isCurrent()) return null;
+  detailRequestCoordinator.complete(detailRequest);
 
   selectedAssetId = id;
   selectedAssetIds.add(id);
@@ -2946,9 +3009,9 @@ window.addEventListener('beforeunload', (event) => {
 
   if (isVideoToolsPageMode && (isVideo(asset) || isAudio(asset))) {
     panelDetail?.classList.add('panel-video-detail');
-    assetDetail.innerHTML = videoToolsPageMarkup(asset);
-    assetDetail.classList.remove('empty');
+    assetDetail.classList.remove('empty', 'video-detail-mode', 'audio-detail-mode', 'detail-video-pinned');
     assetDetail.classList.add('video-tools-page-detail');
+    assetDetail.innerHTML = videoToolsPageMarkup(asset);
     activeViewerLoadingCleanup = initMediaViewerLoadingStates(assetDetail);
     activePlayerCleanup = initAssetPlayer(asset, assetDetail, {
       startAtSeconds: Number(options.startAtSeconds) || 0,
@@ -3054,23 +3117,6 @@ window.addEventListener('beforeunload', (event) => {
 
   detailAssetActionsModule.bind(assetDetail, { asset, workflow });
   detailVersionActionsModule.bind(assetDetail, { asset, workflow });
-  const attachmentId = String(options.focusAttachmentId || '').trim();
-  if (attachmentId) {
-    const row = Array.from(assetDetail.querySelectorAll('.version[data-version-id]'))
-      .find((item) => item.dataset.versionId === attachmentId);
-    if (row) {
-      row.tabIndex = -1;
-      row.focus({ preventScroll: true });
-      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      row.classList.add('search-hit-active');
-      setTimeout(() => row.classList.remove('search-hit-active'), 1800);
-    }
-  }
-
-}
-
-async function applyTagChipFilterToggle(clickedTag) {
-  const nextTag = String(clickedTag || '').trim();
   const officeFrame = currentOfficeFrame();
   officeFrame?.addEventListener('office-version-saved', async () => {
     try {
@@ -3089,6 +3135,23 @@ async function applyTagChipFilterToggle(clickedTag) {
       console.warn('Could not refresh the Office version list', error);
     }
   });
+  const attachmentId = String(options.focusAttachmentId || '').trim();
+  if (attachmentId) {
+    const row = Array.from(assetDetail.querySelectorAll('.version[data-version-id]'))
+      .find((item) => item.dataset.versionId === attachmentId);
+    if (row) {
+      row.tabIndex = -1;
+      row.focus({ preventScroll: true });
+      row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      row.classList.add('search-hit-active');
+      setTimeout(() => row.classList.remove('search-hit-active'), 1800);
+    }
+  }
+
+}
+
+async function applyTagChipFilterToggle(clickedTag) {
+  const nextTag = String(clickedTag || '').trim();
   if (!nextTag) return;
   const tagInput = searchForm.querySelector('[name="tag"]');
   const queryInput = searchForm.querySelector('[name="q"]');

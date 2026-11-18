@@ -111,6 +111,7 @@
         const primary = String(value || '').trim().toLowerCase().replaceAll('_', '-').split('-')[0];
         if (primary === 'tr' || primary === 'tur') return 'tr';
         if (primary === 'en' || primary === 'eng') return 'en';
+        if (primary === 'de' || primary === 'deu' || primary === 'ger') return 'de';
         return primary.replace(/[^a-z0-9]/g, '').slice(0, 12);
       };
       const grouped = new Map();
@@ -133,13 +134,14 @@
           return { lang, item: selected };
         })
         .sort((a, b) => {
-          const order = { tr: 0, en: 1 };
+          const order = { tr: 0, en: 1, de: 2 };
           return (order[a.lang] ?? 10) - (order[b.lang] ?? 10) || a.lang.localeCompare(b.lang);
         });
       const languageLabel = (lang) => {
         const uiLang = String(currentLang?.() || 'tr').toLowerCase();
         if (lang === 'tr') return uiLang === 'tr' ? t('subtitle_lang_turkish_short') : 'tur';
         if (lang === 'en') return uiLang === 'tr' ? t('subtitle_lang_english_short') : 'eng';
+        if (lang === 'de') return uiLang === 'tr' ? t('subtitle_lang_german_short') : 'ger';
         return lang.slice(0, 3);
       };
       const subtitleBadge = languageChoices.length > 1

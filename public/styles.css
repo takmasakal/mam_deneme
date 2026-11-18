@@ -1,13 +1,14 @@
 @import url('/styles/design-tokens.css?v=20260909-vercel-step-1');
 @import url('/styles/main-01.css?v=20260620-metmam-brand-2');
 @import url('/styles/main-02.css?v=20261112-collapsible-technical-info');
-@import url('/styles/main-03.css?v=20261001-fs-settings-icon-2');
+@import url('/styles/main-03.css?v=20261118-subtitle-spacing');
 @import url('/styles/main-04.css?v=20260928-pinned-primary-controls-2');
-@import url('/styles/main-05.css?v=20261116-subtitle-list-1');
-@import url('/styles/main-06.css?v=20260831-audio-clips-width-2');
+@import url('/styles/main-05.css?v=20261117-media-tools-headers');
+@import url('/styles/main-06.css?v=20261116-media-workspaces-3');
 @import url('/styles/main-light.css?v=20261111-office-leave-dialog-2');
-@import url('/styles/main-light-controls.css?v=20261001-fs-settings-1');
-@import url('/styles/main-light-video-tools.css?v=20261116-subtitle-list-1');
+@import url('/styles/main-light-controls.css?v=20261117-photo-ocr-style');
+@import url('/styles/main-light-video-tools.css?v=20261116-media-workspaces-3');
+@import url('/styles/main-07.css?v=20261118-subtitle-fields-row');
 
 .image-viewer-resizable {
   position: relative;
@@ -65,74 +66,6 @@
 .mam-fs-root:-webkit-full-screen .image-ocr-settings-btn {
   top: 18px;
   right: 60px;
-}
-
-.photo-ocr-modal {
-  width: min(820px, calc(100vw - 24px));
-  max-height: calc(100vh - 36px);
-  overflow: auto;
-}
-
-.photo-ocr-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.photo-ocr-close {
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  border: 1px solid rgba(149, 162, 188, 0.35);
-  background: rgba(18, 23, 35, 0.92);
-  color: var(--text);
-  cursor: pointer;
-}
-
-.photo-ocr-preview-wrap {
-  margin: 10px 0;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgba(0, 0, 0, 0.22);
-  overflow: hidden;
-}
-
-.photo-ocr-preview {
-  display: block;
-  width: 100%;
-  max-height: 52vh;
-  object-fit: contain;
-}
-
-.photo-ocr-controls {
-  display: grid;
-  grid-template-columns: minmax(110px, 160px) minmax(180px, 1fr) auto;
-  gap: 10px;
-  align-items: end;
-}
-
-.photo-ocr-controls label,
-.photo-ocr-result-label {
-  display: grid;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.photo-ocr-controls input,
-.photo-ocr-result-label textarea {
-  width: 100%;
-  border: 1px solid var(--line);
-  border-radius: var(--mam-radius-sm, 8px);
-  background: rgba(12, 16, 25, 0.86);
-  color: var(--text);
-  padding: 8px 10px;
-}
-
-.photo-ocr-result-label textarea {
-  min-height: 130px;
-  resize: vertical;
 }
 
 .search-title-row {
@@ -854,10 +787,4 @@
   .advanced-search-actions { display: flex; width: 100%; flex-wrap: wrap; }
   .advanced-search-saved-row { flex-wrap: wrap; }
   .advanced-search-saved-row select { flex-basis: 100%; }
-}
-
-@media (max-width: 720px) {
-  .photo-ocr-controls {
-    grid-template-columns: 1fr;
-  }
 }

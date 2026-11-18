@@ -20,6 +20,182 @@
       useMpegDashPlayerUI
     } = deps || {};
 
+function toolsSectionHeading(section, title, controls = '') {
+  return `
+    <div class="collapsible-head media-tools-section-head">
+      <button type="button" class="media-tools-disclosure" data-tools-disclosure aria-expanded="false" aria-controls="media-tools-${section}">
+        <span>${escapeHtml(title)}</span>
+      </button>
+      ${controls}
+    </div>
+  `;
+}
+
+function subtitleToolsMarkup(asset, { audio = false, includeSectionHide, toolsWorkspace }) {
+  const savedLanguage = String(asset.subtitleLang || '').trim().toLowerCase();
+  const languageCode = savedLanguage.split(/[-_]/)[0];
+  const subtitleLanguage = ['en', 'eng'].includes(languageCode) ? 'en'
+    : ['tr', 'tur'].includes(languageCode) ? 'tr'
+    : savedLanguage ? 'other' : (currentLangRef.get() === 'tr' ? 'tr' : 'en');
+  const otherLanguageCode = subtitleLanguage === 'other' ? languageCode : '';
+  const hideControl = includeSectionHide
+    ? `<label class="section-hide-toggle"><input type="checkbox" class="section-hide-check" /> ${t('hide_section')}</label>`
+    : '';
+  const overlayControl = `
+    <label class="video-tools-check subtitle-overlay-head-check">
+      <input id="subtitleOverlayCheck" type="checkbox" ${getSubtitleOverlayEnabled(asset.id, false) ? 'checked' : ''} />
+      <span>${t('subtitle_overlay_enabled')}</span>
+    </label>
+  `;
+  const fontSizeControl = audio ? `
+    <span class="audio-subtitle-size-control" role="group" aria-label="${escapeHtml(t('subtitle_font_size'))}">
+      <button type="button" id="audioSubtitleSizeDownBtn" aria-label="${escapeHtml(t('subtitle_font_decrease'))}">−</button>
+      <span id="audioSubtitleSizeValue"></span>
+      <button type="button" id="audioSubtitleSizeUpBtn" aria-label="${escapeHtml(t('subtitle_font_increase'))}">+</button>
+    </span>
+  ` : '';
+  const status = `
+    <span id="subtitleStatus" class="subtitle-status" role="status">${asset.subtitleUrl ? (toolsWorkspace ? '' : `${t('subtitle_loaded')}: ${escapeHtml(asset.subtitleLabel || asset.subtitleLang || '')}`) : t('subtitle_none')}</span>
+    <span id="subtitleBusy" class="subtitle-busy hidden"><span class="spinner"></span>${t('processing')}</span>
+  `;
+  const savedTracks = `
+    <div class="subtitle-list-wrap">
+      <div class="viewer-meta media-tools-subtitle-list-head">
+        <strong${toolsWorkspace ? ' id="subtitleLibraryHeading"' : ''}>${t('subtitle_list')}${toolsWorkspace ? '' : ':'}</strong>
+        ${toolsWorkspace ? '<span class="media-tools-subtitle-count" data-subtitle-count></span>' : ''}
+        ${toolsWorkspace ? fontSizeControl : ''}
+      </div>
+      <div id="subtitleItems" class="subtitle-items"></div>
+    </div>
+  `;
+  const subtitleSearch = `
+    <div class="subtitle-list-wrap">
+      <div class="viewer-meta"><strong>${t('subtitle_search_results')}:</strong></div>
+      <div class="subtitle-tools-row">
+        <div class="search-query-wrap">
+          <input id="subtitleSearchInput" class="subtitle-name-input" type="text" aria-label="${escapeHtml(t('subtitle_search_btn'))}" placeholder="${escapeHtml(t('subtitle_search_ph'))}" />
+          <div id="subtitleSearchSuggest" class="search-suggest hidden"></div>
+        </div>
+        <button type="button" id="subtitleSearchBtn" class="subtitle-workflow-control">${t('subtitle_search_btn')}</button>
+      </div>
+      <div id="subtitleSearchResults" class="subtitle-items"></div>
+    </div>
+  `;
+  const rename = `<button type="button" id="subtitleRenameBtn" class="subtitle-workflow-control">${t('subtitle_save_name')}</button>`;
+  const subtitleFields = `
+      <div class="tool-field subtitle-language-field">
+        <label for="subtitleLangInput">${t('subtitle_lang')}</label>
+        <select id="subtitleLangInput" class="subtitle-lang-input">
+          <option value="en"${subtitleLanguage === 'en' ? ' selected' : ''}>${t('subtitle_lang_english')}</option>
+          <option value="tr"${subtitleLanguage === 'tr' ? ' selected' : ''}>${t('subtitle_lang_turkish')}</option>
+          <option value="other"${subtitleLanguage === 'other' ? ' selected' : ''}>${t('subtitle_lang_other')}</option>
+        </select>
+      </div>
+      <div class="tool-field subtitle-lang-code-row" id="subtitleLangCodeField"${subtitleLanguage === 'other' ? '' : ' hidden'}>
+        <div class="subtitle-language-code-label"><label for="subtitleLangCodeInput">${t('subtitle_language_code')}</label><span class="subtitle-lang-help-wrap"><button type="button" id="subtitleLangHintToggle" class="subtitle-lang-hint-toggle" aria-label="${escapeHtml(t('subtitle_lang_code_help'))}" aria-expanded="false">i</button><span id="subtitleLangHint" class="subtitle-lang-hint" hidden>${escapeHtml(t('subtitle_lang_other_hint'))}</span></span></div>
+        <input id="subtitleLangCodeInput" class="subtitle-name-input" type="text" maxlength="12" value="${escapeHtml(otherLanguageCode)}" placeholder="${escapeHtml(t('subtitle_lang_code_placeholder'))}" autocomplete="off" />
+      </div>
+      <div class="tool-field subtitle-name-field"><label for="subtitleLabelInput">${t('subtitle_name')}</label><div class="subtitle-name-control-row"><input id="subtitleLabelInput" class="subtitle-name-input" type="text" maxlength="120" value="${escapeHtml(asset.subtitleLabel || '')}" />${rename}</div></div>
+  `;
+  const generationFields = `
+      <label class="tool-field" for="subtitleModelSelect"><span>${t('subtitle_model')}</span><select id="subtitleModelSelect" class="subtitle-lang-input"><option value="small">${t('subtitle_model_small')}</option><option value="large-v3-turbo" selected>Whisper Large V3 Turbo (INT8)</option><option value="parakeet-tdt-0.6b-v3">NVIDIA Parakeet TDT 0.6B v3 (ONNX INT8)</option></select></label>
+      <label class="tool-field" for="subtitleAudioStreamSelect"><span>${t('subtitle_audio_stream')}</span><select id="subtitleAudioStreamSelect" class="subtitle-lang-input"></select></label>
+      <label class="tool-field" for="subtitleAudioChannelSelect"><span>${t('subtitle_audio_channel')}</span><select id="subtitleAudioChannelSelect" class="subtitle-lang-input"></select></label>
+  `;
+  const upload = `
+    <div class="tool-file-wrap">
+      <label class="localized-file-input subtitle-localized-file-input">
+        <input id="subtitleFileInput" type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" />
+        <span class="localized-file-input-button subtitle-workflow-control">${escapeHtml(t('choose_file'))}</span>
+        <span class="localized-file-input-name" data-subtitle-file-name>${escapeHtml(t('no_file_chosen'))}</span>
+      </label>
+      <button type="button" id="subtitleUploadBtn" class="subtitle-workflow-control">${t('subtitle_upload')}</button>
+    </div>
+  `;
+  const correction = `<label class="video-tools-check subtitle-backend-check tool-toggle-pill" ${subtitleLanguage === 'tr' ? '' : 'hidden'}><input id="subtitleZemberekCheck" type="checkbox" checked /> ${t('subtitle_use_zemberek')}</label>`;
+  const generate = `<button type="button" id="subtitleGenerateBtn" class="subtitle-workflow-control">${t('subtitle_generate')}</button>`;
+  return `
+    <div class="subtitle-tools collapsible-section" data-section="subtitles">
+      ${toolsWorkspace ? toolsSectionHeading('subtitles', t('subtitles'), overlayControl) : `
+        <div class="collapsible-head">
+          <strong>${t('subtitles')}</strong>
+          ${!audio ? `<div class="subtitle-head-toggles">${overlayControl}${hideControl}</div>` : hideControl}
+        </div>
+      `}
+      <div class="collapsible-body"${toolsWorkspace ? ' id="media-tools-subtitles"' : ''}>
+        ${toolsWorkspace ? `
+          <div class="media-tools-subtitle-layout">
+            <section class="media-tools-group media-tools-subtitle-library" aria-labelledby="subtitleLibraryHeading">
+              ${savedTracks}
+            </section>
+            <div class="media-tools-group media-tools-subtitle-operations">
+              <div class="tool-grid media-tools-subtitle-fields">
+                ${subtitleFields}
+              </div>
+              <div class="media-tools-subtitle-workflows">
+                <section class="media-tools-subtitle-workflow" aria-labelledby="subtitleGenerateHeading">
+                  <h3 id="subtitleGenerateHeading">${t('subtitle_generate_from_media')}</h3>
+                  <div class="tool-grid media-tools-subtitle-generation">${generationFields}</div>
+                  <div class="tool-actions media-tools-subtitle-actions">
+                    ${correction}
+                    ${generate}
+                  </div>
+                </section>
+                <section class="media-tools-subtitle-workflow" aria-labelledby="subtitleImportHeading">
+                  <h3 id="subtitleImportHeading">${t('subtitle_import_file')}</h3>
+                  ${upload}
+                </section>
+              </div>
+              <div class="media-tools-subtitle-feedback">${status}</div>
+              <div class="media-tools-subtitle-search">${subtitleSearch}</div>
+            </div>
+          </div>
+        ` : `
+          <div class="subtitle-tools-header">
+            ${status}
+            <span class="subtitle-current-inline"><strong>${t('subtitle_current')}:</strong> <span id="videoSubtitleCurrent">${escapeHtml(asset.subtitleLabel || asset.subtitleLang || '-')}</span></span>
+            ${fontSizeControl}
+          </div>
+          ${savedTracks}
+          ${subtitleSearch}
+          <div class="subtitle-tools-layout">
+            <div class="tool-grid tool-grid-subtitle">${subtitleFields}${generationFields}</div>
+            <div class="tool-actions">${correction}${generate}${upload}</div>
+          </div>
+        `}
+      </div>
+    </div>
+  `;
+}
+
+function clipsToolsMarkup({ audio = false, includeSectionHide = false, toolsWorkspace = false } = {}) {
+  const title = t(audio ? 'audio_clips' : 'video_clips');
+  return `
+    <div class="cut-box collapsible-section${audio ? ' audio-clips-tools' : ''}" data-section="clips">
+      ${toolsWorkspace ? toolsSectionHeading('clips', title) : `
+        <div class="collapsible-head">
+          <strong>${title}</strong>
+          ${includeSectionHide ? `<label class="section-hide-toggle"><input type="checkbox" class="section-hide-check" /> ${t('hide_section')}</label>` : ''}
+        </div>
+      `}
+      <div class="collapsible-body"${toolsWorkspace ? ' id="media-tools-clips"' : ''}>
+        <div class="viewer-meta" id="markSummary"><span class="tc-in-label">${t('in_label')}</span>: --:--:--:-- | <span class="tc-out-label">${t('out_label')}</span>: --:--:--:-- | ${t('segment')}: --:--:--:--</div>
+        <div class="media-tools-clip-controls">
+          <div class="cut-label-row">
+            <label for="cutLabelInput">${t('clip_name')}</label>
+            <input id="cutLabelInput" type="text" placeholder="${escapeHtml(t('ph_clip_name'))}" />
+          </div>
+          <div class="cut-actions">
+            <button type="button" id="clearMarksBtn">${t('delete_marks')}</button>
+            <button type="button" id="saveCutBtn">${t('save_cut')}</button>
+          </div>
+        </div>
+        <div id="cutsList" class="cuts-list"></div>
+      </div>
+    </div>
+  `;
+}
+
 function mediaViewer(asset, options = {}) {
   const showVideoToolsButton = options.showVideoToolsButton !== false;
   const includeSubtitleTools = options.includeSubtitleTools !== false;
@@ -30,6 +206,7 @@ function mediaViewer(asset, options = {}) {
   const audioOverlayInViewer = options.audioOverlayInViewer === true;
   const includeDetailPin = options.includeDetailPin === true;
   const tcInControlBar = options.tcInControlBar === true;
+  const toolsWorkspace = options.toolsWorkspace === true;
   const imagePreviewUrl = String(options.imagePreviewUrl || '').trim();
   if (!asset.mediaUrl) return `<div class="empty">${escapeHtml(t('no_media'))}</div>`;
 
@@ -151,74 +328,17 @@ function mediaViewer(asset, options = {}) {
       </div>
       <div class="viewer-extra">
         ${includeSubtitleTools ? `
-        <div class="subtitle-tools collapsible-section" data-section="subtitles">
-          <div class="collapsible-head">
-            <strong>${t('subtitles')}</strong>
-            <div class="subtitle-head-toggles">
-              <label class="video-tools-check subtitle-overlay-head-check">
-                <input id="subtitleOverlayCheck" type="checkbox" ${getSubtitleOverlayEnabled(asset.id, false) ? 'checked' : ''} />
-                ${t('subtitle_overlay_enabled')}
-              </label>
+        ${subtitleToolsMarkup(asset, { includeSectionHide, toolsWorkspace })}
+        <div class="video-ocr-tools collapsible-section" data-section="ocr">
+          ${toolsWorkspace ? toolsSectionHeading('ocr', t('video_ocr')) : `
+            <div class="collapsible-head">
+              <strong>${t('video_ocr')}</strong>
               ${includeSectionHide ? `<label class="section-hide-toggle"><input type="checkbox" class="section-hide-check" /> ${t('hide_section')}</label>` : ''}
             </div>
-          </div>
-          <div class="collapsible-body">
-            <div class="subtitle-tools-header">
-              <span id="subtitleStatus" class="subtitle-status">${asset.subtitleUrl ? `${t('subtitle_loaded')}: ${escapeHtml(asset.subtitleLabel || asset.subtitleLang || '')}` : t('subtitle_none')}</span>
-              <span class="subtitle-current-inline"><strong>${t('subtitle_current')}:</strong> <span id="videoSubtitleCurrent">${escapeHtml(asset.subtitleLabel || asset.subtitleLang || '-')}</span></span>
-              <span id="subtitleBusy" class="subtitle-busy hidden"><span class="spinner"></span>${t('processing')}</span>
-            </div>
-            <div class="subtitle-list-wrap">
-              <div class="viewer-meta"><strong>${t('subtitle_list')}:</strong></div>
-              <div id="subtitleItems" class="subtitle-items"></div>
-            </div>
-            <div class="subtitle-list-wrap">
-              <div class="viewer-meta"><strong>${t('subtitle_search_results')}:</strong></div>
-              <div class="subtitle-tools-row">
-                <div class="search-query-wrap">
-                  <input id="subtitleSearchInput" class="subtitle-name-input" type="text" placeholder="${escapeHtml(t('subtitle_search_ph'))}" />
-                  <div id="subtitleSearchSuggest" class="search-suggest hidden"></div>
-                </div>
-                <button type="button" id="subtitleSearchBtn">${t('subtitle_search_btn')}</button>
-              </div>
-              <div id="subtitleSearchResults" class="subtitle-items"></div>
-            </div>
+          `}
+          <div class="collapsible-body"${toolsWorkspace ? ' id="media-tools-ocr"' : ''}>
             <div class="subtitle-tools-layout">
-              <div class="tool-grid tool-grid-subtitle">
-                <label class="tool-field" for="subtitleLangInput"><span>${t('subtitle_lang')}</span><input id="subtitleLangInput" class="subtitle-lang-input" type="text" maxlength="12" value="${escapeHtml(asset.subtitleLang || currentLang || 'tr')}" /></label>
-                <label class="tool-field" for="subtitleLabelInput"><span>${t('subtitle_name')}</span><input id="subtitleLabelInput" class="subtitle-name-input" type="text" maxlength="120" value="${escapeHtml(asset.subtitleLabel || '')}" /></label>
-                <label class="tool-field" for="subtitleModelSelect"><span>${t('subtitle_model')}</span><select id="subtitleModelSelect" class="subtitle-lang-input"><option value="small">${t('subtitle_model_small')}</option><option value="large-v3-turbo" selected>Whisper Large V3 Turbo (INT8)</option><option value="parakeet-tdt-0.6b-v3">NVIDIA Parakeet TDT 0.6B v3 (ONNX INT8)</option></select></label>
-                <label class="tool-field" for="subtitleAudioStreamSelect"><span>${t('subtitle_audio_stream')}</span><select id="subtitleAudioStreamSelect" class="subtitle-lang-input"></select></label>
-                <label class="tool-field" for="subtitleAudioChannelSelect"><span>${t('subtitle_audio_channel')}</span><select id="subtitleAudioChannelSelect" class="subtitle-lang-input"></select></label>
-              </div>
-              <div class="tool-actions">
-                <label class="video-tools-check subtitle-backend-check tool-toggle-pill"><input id="subtitleZemberekCheck" type="checkbox" checked /> ${t('subtitle_use_zemberek')}</label>
-                <button type="button" id="subtitleGenerateBtn">${t('subtitle_generate')}</button>
-                <button type="button" id="subtitleRenameBtn">${t('subtitle_save_name')}</button>
-                <div class="tool-file-wrap">
-                  <label class="localized-file-input subtitle-localized-file-input">
-                    <input id="subtitleFileInput" type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" />
-                    <span class="localized-file-input-button">${escapeHtml(t('choose_file'))}</span>
-                    <span class="localized-file-input-name" data-subtitle-file-name>${escapeHtml(t('no_file_chosen'))}</span>
-                  </label>
-                  <button type="button" id="subtitleUploadBtn">${t('subtitle_upload')}</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="video-ocr-tools collapsible-section" data-section="ocr">
-          <div class="collapsible-head">
-            <strong>${t('video_ocr')}</strong>
-            ${includeSectionHide ? `<label class="section-hide-toggle"><input type="checkbox" class="section-hide-check" /> ${t('hide_section')}</label>` : ''}
-          </div>
-          <div class="collapsible-body">
-            <div class="subtitle-tools-header">
-              <span id="videoOcrStatus" class="subtitle-status"></span>
-              <span id="videoOcrBusy" class="subtitle-busy hidden"><span class="spinner"></span>${t('processing')}</span>
-            </div>
-            <div class="subtitle-tools-layout">
-              <details class="tool-options-menu tool-options-menu-ocr">
+              <details class="tool-options-menu tool-options-menu-ocr"${toolsWorkspace ? ' open' : ''}>
                 <summary>${t('tool_options')}</summary>
                 <div class="ocr-flow-diagram">
                   <section class="ocr-flow-stage ocr-flow-stage-pre">
@@ -255,17 +375,25 @@ function mediaViewer(asset, options = {}) {
                   <section class="ocr-flow-stage ocr-flow-stage-post">
                     <h5>${t('ocr_stage_postprocess')}</h5>
                     <div class="ocr-flow-stage-body">
-                      <label class="video-tools-check tool-toggle-pill"><input id="videoOcrAiCorrectCheck" type="checkbox" checked /> ${t('video_ocr_ai_correct')}</label>
-                      <label class="video-tools-check tool-toggle-pill"><input id="videoOcrStaticFilterCheck" type="checkbox" checked /> ${t('video_ocr_static_filter')}</label>
+                      <div class="ocr-flow-toggles">
+                        <label class="video-tools-check tool-toggle-pill"><input id="videoOcrAiCorrectCheck" type="checkbox" checked /> ${t('video_ocr_ai_correct')}</label>
+                        <label class="video-tools-check tool-toggle-pill"><input id="videoOcrStaticFilterCheck" type="checkbox" checked /> ${t('video_ocr_static_filter')}</label>
+                      </div>
                       <label class="tool-field tool-field-wide" for="videoOcrIgnorePhrasesInput"><span>${t('video_ocr_ignore_phrases')}</span><input id="videoOcrIgnorePhrasesInput" class="subtitle-name-input" type="text" maxlength="220" placeholder="${escapeHtml(t('video_ocr_ignore_phrases_ph'))}" /></label>
                       <label class="tool-field" for="videoOcrLabelInput"><span>${t('video_ocr_name')}</span><input id="videoOcrLabelInput" class="subtitle-name-input" type="text" maxlength="120" placeholder="${escapeHtml(t('video_ocr_name_ph'))}" value="${escapeHtml(asset.videoOcrLabel || '')}" /></label>
                     </div>
                   </section>
                 </div>
               </details>
-              <div class="tool-actions">
-                <button type="button" id="videoOcrExtractBtn">${t('video_ocr_extract')}</button>
-                <a id="videoOcrDownloadLink" class="subtitle-item-download-btn hidden" href="#" download target="_blank" rel="noreferrer">${t('video_ocr_download')}</a>
+              <div class="media-tools-ocr-toolbar">
+                <div class="subtitle-tools-header">
+                  <span id="videoOcrStatus" class="subtitle-status" role="status"></span>
+                  <span id="videoOcrBusy" class="subtitle-busy hidden"><span class="spinner"></span>${t('processing')}</span>
+                </div>
+                <div class="tool-actions">
+                  <a id="videoOcrDownloadLink" class="subtitle-item-download-btn hidden" href="#" aria-label="${escapeHtml(t('video_ocr_download'))}" download target="_blank" rel="noreferrer">${escapeHtml(t('subtitle_download'))}</a>
+                  <button type="button" id="videoOcrExtractBtn">${t('video_ocr_extract')}</button>
+                </div>
               </div>
               <div class="subtitle-list-wrap">
                 <div class="viewer-meta"><strong>${t('video_ocr_list')}:</strong></div>
@@ -294,24 +422,7 @@ function mediaViewer(asset, options = {}) {
           </div>
         </div>
         `}
-        <div class="cut-box collapsible-section" data-section="clips">
-          <div class="collapsible-head">
-            <strong>${t('video_clips')}</strong>
-            ${includeClipSectionHide ? `<label class="section-hide-toggle"><input type="checkbox" class="section-hide-check" /> ${t('hide_section')}</label>` : ''}
-          </div>
-          <div class="collapsible-body">
-            <div class="viewer-meta" id="markSummary"><span class="tc-in-label">${t('in_label')}</span>: --:--:--:-- | <span class="tc-out-label">${t('out_label')}</span>: --:--:--:-- | ${t('segment')}: --:--:--:--</div>
-            <div class="cut-label-row">
-              <label>${t('clip_name')}</label>
-              <input id="cutLabelInput" type="text" placeholder="${escapeHtml(t('ph_clip_name'))}" />
-            </div>
-            <div class="cut-actions">
-              <button type="button" id="saveCutBtn">${t('save_cut')}</button>
-              <button type="button" id="clearMarksBtn">${t('delete_marks')}</button>
-            </div>
-            <div id="cutsList" class="cuts-list"></div>
-          </div>
-        </div>
+        ${clipsToolsMarkup({ includeSectionHide: includeClipSectionHide, toolsWorkspace })}
       </div>
       </div>
     `;
@@ -381,71 +492,9 @@ function mediaViewer(asset, options = {}) {
       </div>
       <div class="viewer-extra audio-tools-sortable-host">
       ${includeSubtitleTools ? `
-      <div class="subtitle-tools collapsible-section" data-section="subtitles">
-        <div class="collapsible-head">
-          <strong>${t('subtitles')}</strong>
-          ${includeSectionHide ? `<label class="section-hide-toggle"><input type="checkbox" class="section-hide-check" /> ${t('hide_section')}</label>` : ''}
-        </div>
-        <div class="collapsible-body">
-          <div class="subtitle-tools-header">
-            <span id="subtitleStatus" class="subtitle-status">${asset.subtitleUrl ? `${t('subtitle_loaded')}: ${escapeHtml(asset.subtitleLabel || asset.subtitleLang || '')}` : t('subtitle_none')}</span>
-            <span class="subtitle-current-inline"><strong>${t('subtitle_current')}:</strong> <span id="videoSubtitleCurrent">${escapeHtml(asset.subtitleLabel || asset.subtitleLang || '-')}</span></span>
-            <span class="audio-subtitle-size-control" aria-label="${escapeHtml(t('subtitle_font_size'))}">
-              <button type="button" id="audioSubtitleSizeDownBtn" title="${escapeHtml(t('subtitle_font_size'))}">−</button>
-              <span id="audioSubtitleSizeValue"></span>
-              <button type="button" id="audioSubtitleSizeUpBtn" title="${escapeHtml(t('subtitle_font_size'))}">+</button>
-            </span>
-            <span id="subtitleBusy" class="subtitle-busy hidden"><span class="spinner"></span>${t('processing')}</span>
-          </div>
-          <div class="subtitle-list-wrap">
-            <div class="viewer-meta"><strong>${t('subtitle_list')}:</strong></div>
-            <div id="subtitleItems" class="subtitle-items"></div>
-          </div>
-          <div class="subtitle-list-wrap">
-            <div class="viewer-meta"><strong>${t('subtitle_search_results')}:</strong></div>
-            <div class="subtitle-tools-row">
-              <div class="search-query-wrap">
-                <input id="subtitleSearchInput" class="subtitle-name-input" type="text" placeholder="${escapeHtml(t('subtitle_search_ph'))}" />
-                <div id="subtitleSearchSuggest" class="search-suggest hidden"></div>
-              </div>
-              <button type="button" id="subtitleSearchBtn">${t('subtitle_search_btn')}</button>
-            </div>
-            <div id="subtitleSearchResults" class="subtitle-items"></div>
-          </div>
-          <div class="subtitle-tools-layout">
-            <div class="tool-grid tool-grid-subtitle">
-              <label class="tool-field" for="subtitleLangInput"><span>${t('subtitle_lang')}</span><input id="subtitleLangInput" class="subtitle-lang-input" type="text" maxlength="12" value="${escapeHtml(asset.subtitleLang || currentLang || 'tr')}" /></label>
-              <label class="tool-field" for="subtitleLabelInput"><span>${t('subtitle_name')}</span><input id="subtitleLabelInput" class="subtitle-name-input" type="text" maxlength="120" value="${escapeHtml(asset.subtitleLabel || '')}" /></label>
-              <label class="tool-field" for="subtitleModelSelect"><span>${t('subtitle_model')}</span><select id="subtitleModelSelect" class="subtitle-lang-input"><option value="small">${t('subtitle_model_small')}</option><option value="large-v3-turbo" selected>Whisper Large V3 Turbo (INT8)</option><option value="parakeet-tdt-0.6b-v3">NVIDIA Parakeet TDT 0.6B v3 (ONNX INT8)</option></select></label>
-              <label class="tool-field" for="subtitleAudioStreamSelect"><span>${t('subtitle_audio_stream')}</span><select id="subtitleAudioStreamSelect" class="subtitle-lang-input"></select></label>
-              <label class="tool-field" for="subtitleAudioChannelSelect"><span>${t('subtitle_audio_channel')}</span><select id="subtitleAudioChannelSelect" class="subtitle-lang-input"></select></label>
-            </div>
-            <div class="tool-actions">
-              <label class="video-tools-check subtitle-backend-check tool-toggle-pill"><input id="subtitleZemberekCheck" type="checkbox" checked /> ${t('subtitle_use_zemberek')}</label>
-              <button type="button" id="subtitleGenerateBtn">${t('subtitle_generate')}</button>
-              <button type="button" id="subtitleRenameBtn">${t('subtitle_save_name')}</button>
-              <div class="tool-file-wrap">
-                <label class="localized-file-input subtitle-localized-file-input">
-                    <input id="subtitleFileInput" type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" />
-                    <span class="localized-file-input-button">${escapeHtml(t('choose_file'))}</span>
-                    <span class="localized-file-input-name" data-subtitle-file-name>${escapeHtml(t('no_file_chosen'))}</span>
-                  </label>
-                <button type="button" id="subtitleUploadBtn">${t('subtitle_upload')}</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+      ${subtitleToolsMarkup(asset, { audio: true, includeSectionHide, toolsWorkspace })}
       ` : ''}
-      <div class="subtitle-tools audio-clips-tools collapsible-section" data-section="clips">
-        <div class="collapsible-head"><strong>${t('audio_clips')}</strong></div>
-        <div class="collapsible-body">
-          <div class="viewer-meta" id="markSummary"><span class="tc-in-label">${t('in_label')}</span>: --:--:--:-- | <span class="tc-out-label">${t('out_label')}</span>: --:--:--:-- | ${t('segment')}: --:--:--:--</div>
-          <div class="cut-label-row"><label>${t('clip_name')}</label><input id="cutLabelInput" type="text" placeholder="${escapeHtml(t('ph_clip_name'))}" /></div>
-          <div class="cut-actions"><button type="button" id="saveCutBtn">${t('save_cut')}</button><button type="button" id="clearMarksBtn">${t('delete_marks')}</button></div>
-          <div id="cutsList" class="cuts-list"></div>
-        </div>
-      </div>
+      ${clipsToolsMarkup({ audio: true, toolsWorkspace })}
       </div>
       ` : ''}
     `;
@@ -558,11 +607,13 @@ function initMediaViewerLoadingStates(root = document) {
 }
 
 function videoToolsPageMarkup(asset) {
-  const toolsTitle = isAudio(asset) ? t('audio_tools_title') : t('video_tools_title');
+  const audio = isAudio(asset);
+  const toolsTitle = audio ? t('audio_tools_title') : t('video_tools_title');
+  const regionLabel = asset.title ? `${toolsTitle}: ${asset.title}` : toolsTitle;
   return `
-    <div class="video-tools-page-body${isAudio(asset) ? ' audio-tools-page-body' : ''}">
+    <div class="video-tools-page-body media-tools-workspace${audio ? ' audio-tools-page-body' : ''}">
       <button type="button" id="leaveVideoToolsPageBtn" class="video-tools-page-close-btn" aria-label="${escapeHtml(t('close'))}" title="${escapeHtml(t('close'))}">×</button>
-      <div class="video-tools-modal video-tools-modal-large video-tools-page-shell" role="region" aria-label="${escapeHtml(toolsTitle)}">
+      <div class="video-tools-modal video-tools-modal-large video-tools-page-shell" role="region" aria-label="${escapeHtml(regionLabel)}">
         <div class="video-tools-modal-body">
           ${mediaViewer(asset, {
             showVideoToolsButton: false,
@@ -571,7 +622,8 @@ function videoToolsPageMarkup(asset) {
             audioSideLayout: true,
             audioOverlayInViewer: false,
             tcInControlBar: true,
-            audioToolsMode: isAudio(asset)
+            toolsWorkspace: true,
+            audioToolsMode: audio
           })}
         </div>
       </div>
