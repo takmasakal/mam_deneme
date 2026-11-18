@@ -430,12 +430,28 @@ function mediaViewer(asset, options = {}) {
     return `
       ${audioToolsMode ? '<div class="video-top-layout audio-tools-top-layout"><div class="video-main-col">' : ''}
       <div class="viewer-resizable audio-viewer-resizable" data-viewer-loading="audio">
-        <div class="audio-subtitle-stage" data-subtitle-overlay-host="audio" data-subtitle-overlay-scale="width" aria-live="polite"></div>
-        <audio id="assetMediaEl" data-asset-id="${escapeHtml(asset.id)}" data-version-id="${escapeHtml(asset.defaultVersionId || asset.originalVersionId || '')}" class="asset-viewer${audioToolsMode ? ' audio-tools-media' : ''}"${audioToolsMode ? '' : ' controls'} src="${playbackUrl}"${audioChannelsAttr}>
+        <div class="audio-subtitle-stage" data-audio-subtitle-stage="1" data-subtitle-overlay-host="audio" data-subtitle-overlay-scale="width" aria-live="polite"></div>
+        <audio id="assetMediaEl" data-asset-id="${escapeHtml(asset.id)}" data-version-id="${escapeHtml(asset.defaultVersionId || asset.originalVersionId || '')}" class="asset-viewer audio-tools-media" src="${playbackUrl}"${audioChannelsAttr}>
           ${subtitleTrackMarkup(asset)}
         </audio>
         ${loadingOverlay()}
       </div>
+      ${!audioToolsMode ? `
+      <div class="custom-player-bar audio-custom-player-bar" id="customPlayerBar">
+        <button type="button" id="customPlayPauseBtn" title="${t('play')}" aria-label="${t('play')}">▶</button>
+        <span id="customCurrentTime" class="custom-time">00:00:00</span>
+        <div class="custom-seek-wrap">
+          <input type="range" id="customSeekRange" class="custom-seek" min="0" max="1000" step="1" value="0" aria-label="${t('playback_position')}" />
+        </div>
+        <span id="customDurationTime" class="custom-time">00:00:00</span>
+        <div class="custom-volume-wrap" id="customVolumeWrap">
+          <button type="button" id="customMuteBtn" title="${t('volume')}" aria-label="${t('volume')}">🔊</button>
+          <div class="custom-volume-popover" id="customVolumePopover">
+            <input type="range" id="customVolumeRange" class="custom-volume custom-volume-vertical" min="0" max="1" step="0.01" value="1" aria-label="${t('volume')}" />
+          </div>
+        </div>
+      </div>
+      ` : ''}
       ${audioToolsMode ? `
       <div class="custom-player-bar audio-custom-player-bar" id="customPlayerBar">
         <button type="button" id="customPlayPauseBtn" title="${t('play')}">▶</button>

@@ -1461,13 +1461,24 @@ body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-viewer-resizab
 body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-viewer-resizable > .audio-subtitle-stage {
   grid-row: 1;
   width: 100%;
-  height: 112px !important;
-  min-height: 112px !important;
-  max-height: 112px;
-  padding: 8px;
+  height: clamp(170px, 22vh, 220px) !important;
+  min-height: 170px !important;
+  max-height: 220px;
+  padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 14px;
   background: var(--panel);
+}
+
+body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-subtitle-stage .mam-subtitle-overlay {
+  top: 50% !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%) !important;
+  max-width: calc(100% - 24px) !important;
+  max-height: calc(100% - 20px);
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+  box-sizing: border-box;
 }
 
 body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-viewer-resizable > audio.asset-viewer:not(.audio-tools-media) {
@@ -1479,4 +1490,100 @@ body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-viewer-resizab
   max-height: 54px !important;
   opacity: 1 !important;
   pointer-events: auto !important;
+}
+
+body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-custom-player-bar {
+  display: grid !important;
+  grid-template-columns: 40px auto minmax(80px, 1fr) auto 40px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 58px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid #3a4556;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #202938, #171e2a);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
+}
+
+body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-custom-player-bar > button {
+  display: inline-grid !important;
+  place-items: center;
+  width: 38px !important;
+  min-width: 38px !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  padding: 0 !important;
+  border: 1px solid #53627a !important;
+  border-radius: 11px !important;
+  background: #293548 !important;
+  color: #edf2fa !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+}
+
+body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-custom-player-bar #customPlayPauseBtn {
+  border-color: #e60028 !important;
+  background: #e60028 !important;
+  color: #fff !important;
+}
+
+body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-custom-player-bar .custom-time {
+  min-width: 58px;
+  color: #d4deec;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-custom-player-bar .custom-seek {
+  height: 6px;
+  margin: 0;
+  border-radius: 999px;
+  accent-color: #e60028;
+  cursor: pointer;
+}
+
+html[data-theme="light"] body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-viewer-resizable > .audio-subtitle-stage {
+  border-color: #d7dee8;
+  background: #edf1f6;
+}
+
+html[data-theme="light"] body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-custom-player-bar {
+  border-color: #d1d9e5;
+  background: linear-gradient(180deg, #fff, #f1f4f8);
+  box-shadow: 0 5px 14px rgba(22, 31, 45, 0.1);
+}
+
+html[data-theme="light"] body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-custom-player-bar > button {
+  border-color: #c7d0de !important;
+  background: #fff !important;
+  color: #263246 !important;
+}
+
+html[data-theme="light"] body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-custom-player-bar #customPlayPauseBtn {
+  border-color: #e60028 !important;
+  background: #e60028 !important;
+  color: #fff !important;
+}
+
+html[data-theme="light"] body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-custom-player-bar .custom-time {
+  color: #43516a;
+}
+
+@media (max-width: 520px) {
+  body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-custom-player-bar {
+    grid-template-columns: 36px auto minmax(60px, 1fr) auto 36px;
+    gap: 6px;
+    padding-inline: 8px;
+  }
+
+  body:not(.video-tools-page-mode) #panelDetail #assetDetail .audio-custom-player-bar > button {
+    width: 34px !important;
+    min-width: 34px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+  }
 }

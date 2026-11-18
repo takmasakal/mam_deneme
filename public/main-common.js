@@ -819,8 +819,11 @@
     function getSubtitleRenderScale(mediaEl, hostEl) {
       const mediaRect = mediaEl?.getBoundingClientRect?.();
       const hostRect = hostEl?.getBoundingClientRect?.();
-      const width = Number(mediaRect?.width) || Number(hostRect?.width) || 900;
-      if (mediaEl instanceof HTMLAudioElement || hostEl?.matches?.('[data-audio-subtitle-stage]')) {
+      const isAudioOverlay = mediaEl instanceof HTMLAudioElement || hostEl?.matches?.('[data-audio-subtitle-stage]');
+      const width = isAudioOverlay
+        ? Number(hostRect?.width) || Number(mediaRect?.width) || 760
+        : Number(mediaRect?.width) || Number(hostRect?.width) || 900;
+      if (isAudioOverlay) {
         return Math.max(0.72, Math.min(1.35, width / 760));
       }
       const height = Number(mediaRect?.height) || Number(hostRect?.height) || 506;
@@ -1003,8 +1006,9 @@
     function initCustomSubtitleOverlay(mediaEl, asset, root = document) {
       normalizeActiveSubtitleAsset(asset);
       if (!(mediaEl instanceof HTMLMediaElement) || !asset?.id) return () => {};
-      const audioViewer = mediaEl.closest('.audio-detail-viewer, .audio-tools-viewer-shell');
-      const host = audioViewer?.querySelector('[data-audio-subtitle-stage]')
+      const audioViewer = mediaEl.closest('.audio-detail-viewer, .audio-tools-viewer-shell, .audio-viewer-resizable');
+      const host = mediaEl.closest('[data-audio-subtitle-stage]')
+        || audioViewer?.querySelector('[data-audio-subtitle-stage]')
         || mediaEl.closest('.viewer-resizable')
         || mediaEl.parentElement
         || mediaEl.closest('.viewer-core')
