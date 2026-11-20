@@ -183,6 +183,20 @@ html[data-theme="light"] .subtitle-language-choice {
   background: #fff4f6;
 }
 
+/* Keep the German subtitle picker readable in the light theme. */
+html[data-theme="light"] #panelDetail .detail-subtitle-language-de {
+  color: #8a0018;
+  background: #fff4f6;
+  border-color: rgba(138, 0, 24, 0.42);
+}
+
+html[data-theme="light"] #panelDetail .detail-subtitle-language-de.active {
+  color: #ffffff;
+  background: var(--mam-light-red);
+  border-color: var(--mam-light-red);
+  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.72);
+}
+
 html[data-theme="light"] .asset-card.selected,
 html[data-theme="light"] .asset-list-row.selected,
 html[data-theme="light"] .selected,
