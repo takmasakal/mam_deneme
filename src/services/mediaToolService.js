@@ -16,6 +16,33 @@ function parseFfprobeFraction(value) {
   return na / nb;
 }
 
+function audioChannelLabels(channelLayout, channels) {
+  const normalized = String(channelLayout || '').trim().toLowerCase();
+  const knownLayouts = {
+    mono: ['M'],
+    stereo: ['L', 'R'],
+    '2.1': ['L', 'R', 'LFE'],
+    '3.0': ['L', 'R', 'C'],
+    '4.0': ['L', 'R', 'C', 'BC'],
+    '5.0': ['FL', 'FR', 'FC', 'SL', 'SR'],
+    '5.0(side)': ['FL', 'FR', 'FC', 'SL', 'SR'],
+    '5.1': ['FL', 'FR', 'FC', 'LFE', 'BL', 'BR'],
+    '5.1(side)': ['FL', 'FR', 'FC', 'LFE', 'SL', 'SR'],
+    '7.1': ['FL', 'FR', 'FC', 'LFE', 'BL', 'BR', 'SL', 'SR']
+  };
+  const labels = knownLayouts[normalized];
+  if (labels?.length === Number(channels)) return [...labels];
+  return Array.from({ length: Math.max(0, Number(channels) || 0) }, (_value, index) => `CH ${index + 1}`);
+}
+
+function audioLayoutLabel(channelLayout, channels) {
+  const normalized = String(channelLayout || '').trim().toLowerCase();
+  if (normalized === 'mono' || Number(channels) === 1) return 'Mono';
+  if (normalized === 'stereo' || Number(channels) === 2) return 'Stereo';
+  if (normalized) return normalized.replace(/^([0-9.]+)(.*)$/, (_match, count, suffix) => `${count}${suffix}`);
+  return Number(channels) > 0 ? `${Number(channels)}ch` : '';
+}
+
 function buildProxyScaleFilter(width, height) {
   const sourceWidth = Number(width || 0);
   const sourceHeight = Number(height || 0);
@@ -95,6 +122,15 @@ function buildMediaTranscodeArgs(inputPath, outputPath, options = {}) {
   const profile = String(options.profile || '').trim().toLowerCase();
   if (profile === 'video-h264') return ['-y', '-i', inputPath, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-movflags', '+faststart', outputPath];
   if (profile === 'audio-wav') return ['-y', '-i', inputPath, '-vn', '-c:a', 'pcm_s16le', outputPath];
+  if (profile === 'audio-monitor') {
+    const streamIndex = Number(options.audioStreamIndex);
+    if (!Number.isInteger(streamIndex) || streamIndex < 0) throw new Error('Audio monitor profile requires a valid audioStreamIndex');
+    const args = ['-y', '-i', inputPath, '-map', `0:${streamIndex}`, '-vn'];
+    if (options.audioCodecCopy === true) args.push('-c:a', 'copy');
+    else args.push('-c:a', 'aac', '-ar', '48000', '-b:a', '256k');
+    args.push('-movflags', '+faststart', outputPath);
+    return args;
+  }
   if (profile === 'image-jpeg') return ['-y', '-i', inputPath, '-frames:v', '1', '-vf', 'scale=min(2200\,iw):-2', '-q:v', '3', outputPath];
   throw new Error(`Unsupported media transcode profile: ${profile || '(empty)'}`);
 }
@@ -267,7 +303,7 @@ function createMediaToolService(options = {}) {
       '-select_streams',
       'a',
       '-show_entries',
-      'stream=index,channels,codec_name:stream_tags=language,title',
+      'stream=index,channels,channel_layout,codec_name,sample_rate,bit_rate:stream_disposition=default:stream_tags=language,title',
       '-of',
       'json',
       inputPath
@@ -279,14 +315,18 @@ function createMediaToolService(options = {}) {
       return streams.map((s, order) => {
         const index = Number.isFinite(Number(s?.index)) ? Number(s.index) : order;
         const channels = Number.isFinite(Number(s?.channels)) ? Math.max(0, Math.floor(Number(s.channels))) : 0;
+        const channelLayout = String(s?.channel_layout || '').trim().toLowerCase();
         const codec = String(s?.codec_name || '').trim();
         const language = String(s?.tags?.language || '').trim().toLowerCase();
         const title = String(s?.tags?.title || '').trim();
+        const sampleRate = Number.isFinite(Number(s?.sample_rate)) ? Math.max(0, Math.floor(Number(s.sample_rate))) : 0;
+        const bitRate = Number.isFinite(Number(s?.bit_rate)) ? Math.max(0, Math.floor(Number(s.bit_rate))) : 0;
+        const layoutLabel = audioLayoutLabel(channelLayout, channels);
         const labelParts = [
           `A${order + 1}`,
           title || '',
           language ? language.toUpperCase() : '',
-          channels > 0 ? `${channels}ch` : '',
+          layoutLabel,
           codec ? codec : ''
         ].filter(Boolean);
         return {
@@ -296,6 +336,12 @@ function createMediaToolService(options = {}) {
           codec,
           language,
           title,
+          channelLayout,
+          channelLabels: audioChannelLabels(channelLayout, channels),
+          layoutLabel,
+          sampleRate,
+          bitRate,
+          isDefault: Number(s?.disposition?.default) === 1,
           label: labelParts.join(' • ')
         };
       });
@@ -514,6 +560,8 @@ module.exports = {
   buildMediaTranscodeArgs,
   buildOcrFrameExtractArgs,
   buildProxyScaleFilter,
+  audioChannelLabels,
+  audioLayoutLabel,
   buildVideoProxyArgs,
   createMediaToolService,
   parseFfprobeFraction,

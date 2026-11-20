@@ -13,6 +13,48 @@ const {
 
 const advancedSearchService = createAdvancedSearchService();
 
+function applyAudioStreamOverrides(streams, overrides) {
+  const list = Array.isArray(streams) ? streams : [];
+  const overrideList = Array.isArray(overrides) ? overrides : [];
+  if (!overrideList.length) return list;
+  return list.map((stream, order) => {
+    const streamIndex = Number(stream?.index);
+    const override = overrideList.find((item) => {
+      if (!item || typeof item !== 'object') return false;
+      if (Number.isFinite(Number(item.index)) && Number(item.index) === streamIndex) return true;
+      return Number.isFinite(Number(item.order)) && Number(item.order) === order;
+    });
+    if (!override) return stream;
+    const language = String(override.language || '').trim().toLowerCase();
+    const title = String(override.title ?? stream?.title ?? '').trim();
+    const next = {
+      ...stream,
+      ...(language ? { language } : {}),
+      ...(Object.prototype.hasOwnProperty.call(override, 'title') ? { title } : {})
+    };
+    next.label = [
+      `A${order + 1}`,
+      next.title || '',
+      next.language ? String(next.language).toUpperCase() : '',
+      next.layoutLabel || '',
+      next.codec || ''
+    ].filter(Boolean).join(' • ');
+    return next;
+  });
+}
+
+function canEditAudioStreamLanguage(row, accessContext, assetAccessService) {
+  const isScopedGroupAdmin = Array.isArray(accessContext?.groupAdminAssignments)
+    && accessContext.groupAdminAssignments.length > 0
+    && Boolean(assetAccessService?.canManageAssetVisibility?.(row, accessContext));
+  return Boolean(
+    accessContext?.isSuperAdmin
+    || accessContext?.canAccessAdmin
+    || accessContext?.isAdmin
+    || isScopedGroupAdmin
+  );
+}
+
 function getTechnicalInfoFingerprint(filePath) {
   const target = String(filePath || '').trim();
   if (!target) return '';
@@ -84,6 +126,7 @@ function registerAssetRoutes(app, deps) {
     getMediaAudioChannelCount,
     summarizeFfmpegError,
     generateVideoThumbnail,
+    generateAudioTrackPreview,
     isPdfCandidate,
     generatePdfThumbnail,
     generatePdfFallbackThumbnail,
@@ -295,6 +338,7 @@ function registerAssetRoutes(app, deps) {
     mapped.canEditAssetPdf = assetAccessService.canEditAssetPdf(row, accessContext);
     mapped.canDownloadAsset = assetAccessService.canDownloadAsset(row, accessContext);
     mapped.canDeleteAsset = assetAccessService.canDeleteAsset(row, accessContext);
+    mapped.canEditAudioStreamLanguage = canEditAudioStreamLanguage(row, accessContext, assetAccessService);
     return mapped;
   }
 
@@ -1776,8 +1820,15 @@ function registerAssetRoutes(app, deps) {
         asset.audioChannels = await getMediaAudioChannelCount(playbackPath);
       }
       if (audioCandidate) {
-        const playbackPath = resolvePlaybackInputPath(row);
-        asset.audioStreamOptions = await getMediaAudioStreamOptions(playbackPath);
+        const sourcePath = (() => {
+          const storedSourcePath = String(row.source_path || '').trim();
+          if (storedSourcePath && fs.existsSync(storedSourcePath)) return storedSourcePath;
+          const storedMediaPath = publicUploadUrlToAbsolutePath(String(row.media_url || '').trim());
+          if (storedMediaPath && fs.existsSync(storedMediaPath)) return storedMediaPath;
+          return resolvePlaybackInputPath(row);
+        })();
+        const detectedStreams = await getMediaAudioStreamOptions(sourcePath);
+        asset.audioStreamOptions = applyAudioStreamOverrides(detectedStreams, row.dc_metadata?.audioStreamOverrides);
       }
       asset.versions = versionsResult.rows
         .filter((version) => !['office_original', 'pdf_original'].includes(String(version.action_type || '').trim().toLowerCase()))
@@ -1924,6 +1975,102 @@ function registerAssetRoutes(app, deps) {
       return sendStoredAssetFile(res, resolveAssetFilePath(loaded.row), loaded.row);
     } catch (_error) {
       return res.status(500).json({ error: 'Failed to load asset file' });
+    }
+  });
+
+  app.post('/api/assets/:id/audio-tracks/:streamIndex/preview', async (req, res) => {
+    try {
+      const loaded = await loadVisibleAssetRow(req, req.params.id);
+      if (loaded.status !== 200) return res.status(loaded.status).json({ error: loaded.error });
+      const row = loaded.row;
+      const streamIndex = Number(req.params.streamIndex);
+      if (!Number.isInteger(streamIndex) || streamIndex < 0) return res.status(400).json({ error: 'Invalid audio stream index' });
+
+      const sourcePath = (() => {
+        const storedSourcePath = String(row.source_path || '').trim();
+        if (storedSourcePath && fs.existsSync(storedSourcePath)) return storedSourcePath;
+        const storedMediaPath = publicUploadUrlToAbsolutePath(String(row.media_url || '').trim());
+        return storedMediaPath && fs.existsSync(storedMediaPath) ? storedMediaPath : '';
+      })();
+      if (!sourcePath) return res.status(404).json({ error: 'Source media file was not found' });
+
+      const tracks = await getMediaAudioStreamOptions(sourcePath);
+      const track = tracks.find((item) => Number(item.index) === streamIndex);
+      if (!track) return res.status(404).json({ error: 'Audio track was not found' });
+
+      const stat = fs.statSync(sourcePath);
+      const storedName = `${row.id}-a${streamIndex}-${Math.round(stat.mtimeMs)}-monitor-v3.m4a`;
+      const preview = buildArtifactPath('proxies', storedName, row.created_at || new Date());
+      if (!fs.existsSync(preview.absolutePath) || fs.statSync(preview.absolutePath).size <= 0) {
+        const workPath = `${preview.absolutePath}.part.m4a`;
+        try {
+          await generateAudioTrackPreview(sourcePath, workPath, {
+            assetId: row.id,
+            audioStreamIndex: streamIndex,
+            audioCodecCopy: String(track.codec || '').toLowerCase() === 'aac'
+          });
+          fs.renameSync(workPath, preview.absolutePath);
+        } finally {
+          try { if (fs.existsSync(workPath)) fs.unlinkSync(workPath); } catch (_error) {}
+        }
+      }
+      return res.json({ assetId: row.id, streamIndex, track, previewUrl: preview.publicUrl });
+    } catch (error) {
+      console.warn('Audio track preview generation failed', {
+        assetId: req.params.id,
+        streamIndex: req.params.streamIndex,
+        error: String(error?.message || error || '')
+      });
+      return res.status(500).json({ error: 'Failed to generate audio track preview' });
+    }
+  });
+
+  app.patch('/api/assets/:id/audio-tracks/:streamIndex/language', async (req, res) => {
+    try {
+      const loaded = await loadVisibleAssetRow(req, req.params.id);
+      if (loaded.status !== 200) return res.status(loaded.status).json({ error: loaded.error });
+      const streamIndex = Number(req.params.streamIndex);
+      if (!Number.isInteger(streamIndex) || streamIndex < 0) return res.status(400).json({ error: 'Invalid audio stream index' });
+      const allowed = canEditAudioStreamLanguage(loaded.row, loaded.accessContext, assetAccessService);
+      if (!allowed) return res.status(403).json({ error: 'Forbidden' });
+      if (await rejectIfForeignEditLock(req, res, req.params.id)) return undefined;
+
+      const language = String(req.body?.language || '').trim().toLowerCase();
+      if (!/^[a-z]{3}$/.test(language)) return res.status(400).json({ error: 'Language must be a three-letter ISO 639 code' });
+      const sourcePath = resolveAssetSourcePath(loaded.row);
+      if (!sourcePath) return res.status(404).json({ error: 'Source media file was not found' });
+      const detectedStreams = await getMediaAudioStreamOptions(sourcePath);
+      if (!detectedStreams.some((item) => Number(item.index) === streamIndex)) {
+        return res.status(404).json({ error: 'Audio track was not found' });
+      }
+
+      const dcMetadata = loaded.row.dc_metadata && typeof loaded.row.dc_metadata === 'object'
+        ? { ...loaded.row.dc_metadata }
+        : {};
+      const currentOverrides = Array.isArray(dcMetadata.audioStreamOverrides) ? dcMetadata.audioStreamOverrides : [];
+      dcMetadata.audioStreamOverrides = [
+        ...currentOverrides.filter((item) => Number(item?.index) !== streamIndex),
+        { index: streamIndex, language }
+      ];
+      const updatedAt = new Date().toISOString();
+      const result = await pool.query(
+        'UPDATE assets SET dc_metadata = $2::jsonb, updated_at = $3 WHERE id = $1 RETURNING *',
+        [req.params.id, JSON.stringify(dcMetadata), updatedAt]
+      );
+      await indexAssetToElastic(req.params.id).catch(() => {});
+      await recordAuditEvent?.(req, {
+        action: 'asset.audio_track_language_changed',
+        targetType: 'asset',
+        targetId: req.params.id,
+        targetTitle: String(loaded.row.title || loaded.row.file_name || req.params.id),
+        details: { streamIndex, language }
+      });
+      const asset = mapAssetRowForUser(result.rows[0], loaded.accessContext);
+      asset.audioStreamOptions = applyAudioStreamOverrides(detectedStreams, dcMetadata.audioStreamOverrides);
+      return res.json({ saved: true, language, asset });
+    } catch (error) {
+      console.warn('Audio track language update failed', error);
+      return res.status(500).json({ error: 'Failed to update audio track language' });
     }
   });
 
@@ -2903,5 +3050,7 @@ function registerAssetRoutes(app, deps) {
 }
 
 module.exports = {
+  applyAudioStreamOverrides,
+  canEditAudioStreamLanguage,
   registerAssetRoutes
 };

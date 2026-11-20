@@ -66,7 +66,7 @@
           cleanups.push(initVideoToolsSorting(root));
         }
         if (isVideo(asset) || isAudio(asset)) {
-          cleanups.push(initAudioTools(mediaEl, root));
+          cleanups.push(initAudioTools(mediaEl, asset, root));
         }
         if (isAudio(asset)) {
           cleanups.push(initFrameControls(mediaEl, asset, root, options));

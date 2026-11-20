@@ -67,7 +67,7 @@ document.addEventListener('mam:version-order-changed', (event) => {
   }
   renderAssets(currentAssets);
 });
-const I18N_PATH = '/i18n.json';
+const I18N_PATH = '/i18n.json?v=20261120-audio-sub-label';
 const DETAIL_PANEL_BASE_MIN_PX = 377;
 const DEFAULT_PLAYER_FPS = 25;
 const PANELS = [
@@ -2496,6 +2496,7 @@ const playerVideoToolsModule = window.createMainPlayerVideoToolsModule({
   },
   subtitleOverlayEnabledByAsset,
   getSubtitleOverlayEnabled,
+  setSubtitleOverlayEnabled,
   syncSubtitleOverlayInOpenPlayers,
   ensureDetailPanelMinWidth,
   resetDetailPanelDynamicMinWidth,
@@ -2503,8 +2504,8 @@ const playerVideoToolsModule = window.createMainPlayerVideoToolsModule({
   LOCAL_VIDEO_TOOLS_ORDER
 });
 
-function initAudioTools(mediaEl, root = document) {
-  return playerVideoToolsModule.initAudioTools(mediaEl, root);
+function initAudioTools(mediaEl, asset, root = document) {
+  return playerVideoToolsModule.initAudioTools(mediaEl, asset, root);
 }
 
 function initVideoSubtitleTools(mediaEl, asset, root = document) {

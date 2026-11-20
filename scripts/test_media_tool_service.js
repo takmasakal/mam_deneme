@@ -6,6 +6,8 @@ const {
   buildOcrFrameExtractArgs,
   buildProxyScaleFilter,
   buildVideoProxyArgs,
+  audioChannelLabels,
+  audioLayoutLabel,
   createMediaToolService,
   parseFfprobeFraction,
   summarizeFfmpegError
@@ -46,12 +48,26 @@ async function run() {
   assert.strictEqual(parseFfprobeFraction('30000/1001').toFixed(3), '29.970');
   assert.strictEqual(parseFfprobeFraction('25'), 25);
   assert.strictEqual(parseFfprobeFraction('0/0'), 0);
+  assert.deepStrictEqual(audioChannelLabels('5.1(side)', 6), ['FL', 'FR', 'FC', 'LFE', 'SL', 'SR']);
+  assert.deepStrictEqual(audioChannelLabels('', 3), ['CH 1', 'CH 2', 'CH 3']);
+  assert.strictEqual(audioLayoutLabel('mono', 1), 'Mono');
+  assert.strictEqual(audioLayoutLabel('stereo', 2), 'Stereo');
+  assert.strictEqual(audioLayoutLabel('5.1(side)', 6), '5.1(side)');
 
   assert.deepStrictEqual(
     buildAudioExtractArgs('/in.mp4', '/out.wav'),
     ['-y', '-i', '/in.mp4', '-map', '0:a:0', '-vn', '-c:a', 'pcm_s16le', '/out.wav']
   );
+  assert.deepStrictEqual(
+    buildMediaTranscodeArgs('/in.mov', '/out.m4a', { profile: 'audio-monitor', audioStreamIndex: 3, audioCodecCopy: true }),
+    ['-y', '-i', '/in.mov', '-map', '0:3', '-vn', '-c:a', 'copy', '-movflags', '+faststart', '/out.m4a']
+  );
   assert(buildMediaTranscodeArgs('/in.mov', '/out.mp4', { profile: 'video-h264' }).includes('libx264'));
+  assert.deepStrictEqual(
+    buildMediaTranscodeArgs('/in.mov', '/out.m4a', { profile: 'audio-monitor', audioStreamIndex: 3 }),
+    ['-y', '-i', '/in.mov', '-map', '0:3', '-vn', '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', '160k', '-movflags', '+faststart', '/out.m4a']
+  );
+  assert.throws(() => buildMediaTranscodeArgs('/in', '/out', { profile: 'audio-monitor' }), /audioStreamIndex/);
   assert.throws(() => buildMediaTranscodeArgs('/in', '/out', { profile: 'arbitrary' }), /Unsupported media transcode profile/);
   const frameArgs = buildOcrFrameExtractArgs('/in.mp4', '/frames/frame-%06d.jpg', { intervalSec: 5, startSec: 10, endSec: 20 });
   assert(frameArgs.includes('fps=1/5,scale=min(2200\\,iw):-2'));
