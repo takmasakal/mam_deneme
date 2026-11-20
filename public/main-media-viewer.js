@@ -207,6 +207,7 @@ function mediaViewer(asset, options = {}) {
   const includeDetailPin = options.includeDetailPin === true;
   const tcInControlBar = options.tcInControlBar === true;
   const toolsWorkspace = options.toolsWorkspace === true;
+  const toolsPageClose = options.toolsPageClose === true;
   const imagePreviewUrl = String(options.imagePreviewUrl || '').trim();
   if (!asset.mediaUrl) return `<div class="empty">${escapeHtml(t('no_media'))}</div>`;
 
@@ -215,7 +216,12 @@ function mediaViewer(asset, options = {}) {
     : (isImage(asset) ? (imagePreviewUrl || asset.proxyUrl || asset.mediaUrl) : asset.mediaUrl);
   const playbackUrl = escapeHtml(playbackSource);
   const proxyStatus = escapeHtml(asset.proxyStatus || 'not_applicable');
-  const audioChannelsAttr = Number(asset.audioChannels) > 0 ? ` data-audio-channels="${Number(asset.audioChannels)}"` : '';
+  const audioStreamOptions = Array.isArray(asset.audioStreamOptions) ? asset.audioStreamOptions : [];
+  const primaryAudioStream = audioStreamOptions[0] || null;
+  const playbackAudioChannels = isVideo(asset)
+    ? (primaryAudioStream ? Math.min(2, Math.max(1, Number(primaryAudioStream.channels) || 2)) : Math.min(2, Number(asset.audioChannels) || 2))
+    : (Number(primaryAudioStream?.channels) || Number(asset.audioChannels) || 0);
+  const audioChannelsAttr = playbackAudioChannels > 0 ? ` data-audio-channels="${playbackAudioChannels}"` : '';
   const loadingOverlay = (labelKey = 'preview_loading') => `
     <div class="viewer-loading-overlay" data-viewer-loading-overlay="1" aria-live="polite">
       <span class="viewer-loading-spinner" aria-hidden="true"></span>
@@ -239,14 +245,67 @@ function mediaViewer(asset, options = {}) {
         <div class="empty">${escapeHtml(t('proxy_required'))}</div>
       `;
     }
+    const audioTrackRows = audioStreamOptions.length
+      ? audioStreamOptions.map((track, index) => {
+          const layout = String(track.layoutLabel || (Number(track.channels) === 1 ? 'Mono' : (Number(track.channels) === 2 ? 'Stereo' : `${Number(track.channels) || 0}ch`)));
+          const language = String(track.language || 'und').trim().toLowerCase() || 'und';
+          const detail = [String(track.codec || '').toUpperCase(), Number(track.sampleRate) > 0 ? `${Math.round(Number(track.sampleRate) / 1000)} kHz` : ''].filter(Boolean).join(' • ');
+          const languageCodes = Array.from(new Set([language, 'tur', 'eng', 'deu', 'fra', 'spa', 'ita', 'ara', 'rus', 'und']));
+          const languageControl = asset.canEditAudioStreamLanguage
+            ? `<select class="audio-track-language-select" data-audio-track-language aria-label="${escapeHtml(t('audio_track_language'))}">${languageCodes.map((code) => `<option value="${escapeHtml(code)}"${code === language ? ' selected' : ''}>${escapeHtml(code.toUpperCase())}</option>`).join('')}</select>`
+            : `<span data-audio-track-language-label>${escapeHtml(language.toUpperCase())}</span>`;
+          const subtitleLanguage = ['tur', 'tr'].includes(language) ? 'tr'
+            : ['eng', 'en'].includes(language) ? 'en'
+            : ['deu', 'ger', 'de'].includes(language) ? 'de'
+            : ['fra', 'fre', 'fr'].includes(language) ? 'fr'
+            : language;
+          const subtitleItems = Array.isArray(asset.subtitleItems) ? asset.subtitleItems : [];
+          const hasMatchingSubtitle = subtitleItems.some((item) => {
+            const itemLang = String(item?.subtitleLang || '').trim().toLowerCase().replaceAll('_', '-').split('-')[0];
+            const normalizedItemLang = ({ tur: 'tr', eng: 'en', deu: 'de', ger: 'de', fra: 'fr', fre: 'fr' })[itemLang] || itemLang;
+            return normalizedItemLang === subtitleLanguage;
+          });
+          const channelLabels = Array.isArray(track.channelLabels) && track.channelLabels.length
+            ? track.channelLabels
+            : Array.from({ length: Math.max(0, Number(track.channels) || 0) }, (_value, channelIndex) => `CH ${channelIndex + 1}`);
+          return `
+            <div class="audio-track-card${index === 0 ? ' is-monitoring' : ''}" id="videoAudioTrackCard${index}" role="button" tabindex="0" aria-pressed="${index === 0 ? 'true' : 'false'}" data-audio-track-order="${index}" data-audio-stream-index="${escapeHtml(String(track.index))}" data-audio-channel-count="${Math.max(1, Number(track.channels) || 2)}">
+              <div class="audio-track-index">A${index + 1}</div>
+              <div class="audio-track-info">
+                <strong>${escapeHtml(track.title || `${t('audio_track')} ${index + 1}`)}</strong>
+                <span class="audio-track-metadata">${languageControl}${detail ? `<span aria-hidden="true">•</span><span>${escapeHtml(detail)}</span>` : ''}</span>
+                <div class="audio-track-channel-labels">${channelLabels.map((label) => `<span>${escapeHtml(label)}</span>`).join('')}</div>
+              </div>
+              <div class="audio-track-state">
+                <div class="audio-track-layout-row">
+                  ${hasMatchingSubtitle ? `<label class="audio-track-subtitle-toggle"><input type="checkbox" data-audio-track-subtitle data-subtitle-language="${escapeHtml(subtitleLanguage)}" aria-label="${escapeHtml(t('audio_track_subtitle'))}" /><span>${escapeHtml(t('audio_track_subtitle_short'))}</span></label>` : ''}
+                  <span class="audio-layout-badge">${escapeHtml(layout)}</span>
+                </div>
+                <span class="audio-monitor-badge${index === 0 ? ' is-active' : ''}" data-audio-track-state>${escapeHtml(index === 0 ? t('audio_monitoring') : t('audio_listen'))}</span>
+              </div>
+            </div>
+          `;
+        }).join('')
+      : `<div class="empty audio-track-empty">${escapeHtml(t('audio_track_metadata_unknown'))}</div>`;
+    const audioTrackTabs = audioStreamOptions.length
+      ? audioStreamOptions.map((_track, index) => `
+          <button type="button" class="audio-track-tab${index === 0 ? ' is-active' : ''}" id="videoAudioTrackTab${index}" role="tab" aria-selected="${index === 0 ? 'true' : 'false'}" aria-controls="videoAudioTrackCard${index}" tabindex="${index === 0 ? '0' : '-1'}" data-audio-track-tab="${index}">A${index + 1}</button>
+        `).join('')
+      : '';
     const audioToolsMarkup = `
-          <div class="audio-tools collapsible-section" data-section="audio">
-            <div class="audio-tools-header collapsible-head">
-              <strong>${t('audio_channels')}</strong>
+          <div class="audio-tools collapsible-section${toolsWorkspace ? ' media-tools-audio-panel' : ''}" data-section="audio">
+            ${toolsPageClose ? `<button type="button" id="leaveVideoToolsPageBtn" class="video-tools-page-close-btn" aria-label="${escapeHtml(t('close'))}" title="${escapeHtml(t('close'))}">×</button>` : ''}
+            <div class="audio-tools-header collapsible-head"${audioStreamOptions.length > 1 ? ` data-audio-track-layout role="button" tabindex="0" aria-expanded="false" aria-controls="videoAudioTrackList" aria-label="${escapeHtml(t('audio_expand_tracks'))}" title="${escapeHtml(t('audio_expand_tracks'))}"` : ''}>
+              <strong>${t('audio_tracks_and_channels')}</strong>
+              ${audioStreamOptions.length > 1 ? '<svg class="audio-track-expand-indicator" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 3 5 5-5 5" /></svg>' : ''}
             </div>
             <div class="collapsible-body">
+              <div class="audio-track-browser">
+                <div class="audio-track-tabs" role="tablist" aria-label="${escapeHtml(t('audio_tracks_and_channels'))}" data-audio-track-tabs>${audioTrackTabs}</div>
+                <div class="audio-track-list is-tab-mode" id="videoAudioTrackList" data-audio-track-list>${audioTrackRows}</div>
+              </div>
               <div class="audio-graph-frame">
-                <canvas id="audioGraph" class="audio-graph audio-graph-vertical" width="${audioOverlayInViewer ? '180' : '320'}" height="${audioOverlayInViewer ? '220' : '320'}"></canvas>
+                <canvas id="audioGraph" class="audio-graph audio-graph-vertical" role="img" aria-label="${escapeHtml(t('audio_live_monitor'))}" width="${audioOverlayInViewer ? '180' : '320'}" height="${audioOverlayInViewer ? '220' : '320'}"></canvas>
                 <div class="audio-graph-controls-box">
                   <div id="channelControls" class="channel-controls"></div>
                   <div class="audio-graph-options">
@@ -624,11 +683,12 @@ function initMediaViewerLoadingStates(root = document) {
 
 function videoToolsPageMarkup(asset) {
   const audio = isAudio(asset);
+  const closeInAudioPanel = Boolean(asset.proxyUrl && asset.mediaUrl);
   const toolsTitle = audio ? t('audio_tools_title') : t('video_tools_title');
   const regionLabel = asset.title ? `${toolsTitle}: ${asset.title}` : toolsTitle;
   return `
     <div class="video-tools-page-body media-tools-workspace${audio ? ' audio-tools-page-body' : ''}">
-      <button type="button" id="leaveVideoToolsPageBtn" class="video-tools-page-close-btn" aria-label="${escapeHtml(t('close'))}" title="${escapeHtml(t('close'))}">×</button>
+      ${closeInAudioPanel ? '' : `<button type="button" id="leaveVideoToolsPageBtn" class="video-tools-page-close-btn" aria-label="${escapeHtml(t('close'))}" title="${escapeHtml(t('close'))}">×</button>`}
       <div class="video-tools-modal video-tools-modal-large video-tools-page-shell" role="region" aria-label="${escapeHtml(regionLabel)}">
         <div class="video-tools-modal-body">
           ${mediaViewer(asset, {
@@ -639,6 +699,7 @@ function videoToolsPageMarkup(asset) {
             audioOverlayInViewer: false,
             tcInControlBar: true,
             toolsWorkspace: true,
+            toolsPageClose: closeInAudioPanel,
             audioToolsMode: audio
           })}
         </div>

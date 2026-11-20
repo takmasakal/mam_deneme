@@ -10,6 +10,7 @@
       currentUserCanDeleteAssetsRef,
       subtitleOverlayEnabledByAsset,
       getSubtitleOverlayEnabled,
+      setSubtitleOverlayEnabled,
       syncSubtitleOverlayInOpenPlayers,
       ensureDetailPanelMinWidth,
       resetDetailPanelDynamicMinWidth,
@@ -17,11 +18,12 @@
       LOCAL_VIDEO_TOOLS_ORDER
     } = deps || {};
 
-function initAudioTools(mediaEl, root = document) {
+function initAudioTools(mediaEl, asset, root = document) {
   const byId = (id) => root.querySelector(`#${id}`);
   const controlsWrap = byId('channelControls');
   const graphCanvas = byId('audioGraph');
   const groupChannelsInput = byId('groupChannels');
+  const compactAudioPanel = Boolean(controlsWrap?.closest('.media-tools-audio-panel'));
 
   if (!controlsWrap || !graphCanvas || !groupChannelsInput) {
     return () => {};
@@ -45,6 +47,79 @@ function initAudioTools(mediaEl, root = document) {
 
   const ctx = new AudioContextCtor();
   const source = ctx.createMediaElementSource(mediaEl);
+  const trackCards = Array.from(root.querySelectorAll('[data-audio-track-order]'));
+  const trackList = root.querySelector('[data-audio-track-list]');
+  const trackTabs = root.querySelector('[data-audio-track-tabs]');
+  const trackTabButtons = Array.from(root.querySelectorAll('[data-audio-track-tab]'));
+  const trackLanguageSelects = Array.from(root.querySelectorAll('[data-audio-track-language]'));
+  const trackSubtitleChecks = Array.from(root.querySelectorAll('[data-audio-track-subtitle]'));
+  const trackLayoutHead = root.querySelector('[data-audio-track-layout]');
+  const trackPreview = new Audio();
+  trackPreview.preload = 'auto';
+  const trackPreviewSource = ctx.createMediaElementSource(trackPreview);
+  const trackMonitorChannelLimit = 32;
+  const trackPreviewSplitter = ctx.createChannelSplitter(trackMonitorChannelLimit);
+  const trackPreviewAnalysers = Array.from({ length: trackMonitorChannelLimit }, () => {
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 2048;
+    return analyser;
+  });
+  trackPreviewSource.connect(trackPreviewSplitter);
+  const trackMonitorLeftBus = ctx.createGain();
+  const trackMonitorRightBus = ctx.createGain();
+  const trackMonitorMerger = ctx.createChannelMerger(2);
+  const trackMonitorMaster = ctx.createGain();
+  const trackMonitorLeftChannelGains = [];
+  const trackMonitorRightChannelGains = [];
+  trackPreviewAnalysers.forEach((analyser, channelIndex) => {
+    trackPreviewSplitter.connect(analyser, channelIndex, 0);
+    const leftGain = ctx.createGain();
+    const rightGain = ctx.createGain();
+    leftGain.gain.value = 0;
+    rightGain.gain.value = 0;
+    trackPreviewSplitter.connect(leftGain, channelIndex, 0);
+    trackPreviewSplitter.connect(rightGain, channelIndex, 0);
+    leftGain.connect(trackMonitorLeftBus);
+    rightGain.connect(trackMonitorRightBus);
+    trackMonitorLeftChannelGains.push(leftGain);
+    trackMonitorRightChannelGains.push(rightGain);
+  });
+  trackMonitorLeftBus.connect(trackMonitorMerger, 0, 0);
+  trackMonitorRightBus.connect(trackMonitorMerger, 0, 1);
+  trackMonitorMerger.connect(trackMonitorMaster);
+  trackMonitorMaster.connect(ctx.destination);
+  const trackMonitorSelected = Array.from({ length: trackMonitorChannelLimit }, () => true);
+  let activeTrackOrder = -1;
+  let externalMonitorActive = false;
+  let trackRequestToken = 0;
+  let pendingSubtitleTrackOrder = null;
+  let subtitleTrackOrder = null;
+
+  const setTrackListExpanded = (expanded) => {
+    const next = Boolean(expanded);
+    trackList?.closest('.collapsible-section')?.classList.remove('collapsed');
+    trackList?.classList.toggle('is-tab-mode', !next);
+    trackList?.classList.toggle('is-expanded', next);
+    if (trackTabs) trackTabs.hidden = trackCards.length === 0;
+    trackLayoutHead?.setAttribute('aria-expanded', next ? 'true' : 'false');
+    if (trackLayoutHead) {
+      const label = t(next ? 'audio_collapse_tracks' : 'audio_expand_tracks');
+      trackLayoutHead.title = label;
+      trackLayoutHead.setAttribute('aria-label', label);
+    }
+  };
+  const toggleTrackLayout = (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setTrackListExpanded(trackLayoutHead?.getAttribute('aria-expanded') !== 'true');
+  };
+  const onTrackLayoutKeyDown = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    toggleTrackLayout(event);
+  };
+  trackLayoutHead?.addEventListener('click', toggleTrackLayout);
+  trackLayoutHead?.addEventListener('keydown', onTrackLayoutKeyDown);
+  setTrackListExpanded(false);
   const hintedChannels = Number(mediaEl.dataset.audioChannels || 0);
   const channelCount = Math.max(1, Math.min(64, hintedChannels || source.channelCount || 2));
   graphCanvas.classList.remove('audio-graph-low-ch', 'audio-graph-mono-ch');
@@ -98,7 +173,10 @@ function initAudioTools(mediaEl, root = document) {
   const clamp01 = (value) => Math.max(0, Math.min(1, Number(value)));
   const applyMasterVolume = () => {
     const base = clamp01(Number.isFinite(mediaEl.volume) ? mediaEl.volume : 1);
-    masterGain.gain.value = mediaEl.muted ? 0 : base;
+    masterGain.gain.value = externalMonitorActive || mediaEl.muted ? 0 : base;
+    trackPreview.volume = base;
+    trackPreview.muted = Boolean(mediaEl.muted);
+    trackMonitorMaster.gain.value = externalMonitorActive ? 1 : 0;
   };
   leftBus.connect(stereoOut, 0, 0);
   rightBus.connect(stereoOut, 0, 1);
@@ -106,16 +184,290 @@ function initAudioTools(mediaEl, root = document) {
   masterGain.connect(ctx.destination);
   applyMasterVolume();
 
-  controlsWrap.innerHTML = selected
-    .map(
-      (_enabled, displayIndex) => `
-        <label class="channel-toggle-cell" title="CH ${displayIndex + 1}">
-          <input type="checkbox" data-channel-index="${displayIndex}" checked aria-label="CH ${displayIndex + 1}" />
-        </label>
-      `
-    )
-    .join('');
-  controlsWrap.style.setProperty('--channel-count', String(channelCount));
+  const applyTrackMonitorGains = () => {
+    const activeCard = trackCards.find((card) => Number(card.dataset.audioTrackOrder) === activeTrackOrder);
+    const count = Math.min(trackMonitorLeftChannelGains.length, Number(activeCard?.dataset.audioChannelCount) || 2);
+    const labels = Array.from(activeCard?.querySelectorAll('.audio-track-channel-labels span') || [])
+      .map((item) => String(item.textContent || '').trim().toUpperCase());
+    const routes = Array.from({ length: count }, (_value, index) => {
+      const label = labels[index] || '';
+      if (/^(FL|L|LEFT|ML)$/.test(label)) return [1, 0];
+      if (/^(FR|R|RIGHT|MR)$/.test(label)) return [0, 1];
+      if (/^(FC|C|CENTER|MONO)$/.test(label)) return [0.7071, 0.7071];
+      if (label === 'LFE') return [0.5, 0.5];
+      if (/^(SL|BL|LS|LEFT SURROUND)$/.test(label)) return [0.7071, 0];
+      if (/^(SR|BR|RS|RIGHT SURROUND)$/.test(label)) return [0, 0.7071];
+      return index % 2 === 0 ? [0.7071, 0] : [0, 0.7071];
+    });
+    const leftNorm = Math.max(1, Math.sqrt(routes.reduce((sum, route, index) => sum + (trackMonitorSelected[index] ? route[0] ** 2 : 0), 0)));
+    const rightNorm = Math.max(1, Math.sqrt(routes.reduce((sum, route, index) => sum + (trackMonitorSelected[index] ? route[1] ** 2 : 0), 0)));
+    trackMonitorLeftChannelGains.forEach((gain, index) => { gain.gain.value = index < count && trackMonitorSelected[index] ? routes[index][0] / leftNorm : 0; });
+    trackMonitorRightChannelGains.forEach((gain, index) => { gain.gain.value = index < count && trackMonitorSelected[index] ? routes[index][1] / rightNorm : 0; });
+  };
+
+  const renderChannelControls = (count, labels = [], selection = []) => {
+    controlsWrap.innerHTML = Array.from({ length: count }, (_value, index) => {
+      const label = String(labels[index] || `CH ${index + 1}`);
+      return `<label class="channel-toggle-cell" title="${escapeHtml(label)}"><input type="checkbox" data-channel-index="${index}" ${selection[index] ? 'checked' : ''} aria-label="${escapeHtml(label)}" /></label>`;
+    }).join('');
+    controlsWrap.style.setProperty('--channel-count', String(count));
+  };
+
+  const updateTrackCards = (order, status = '') => {
+    trackCards.forEach((card) => {
+      const cardOrder = Number(card.dataset.audioTrackOrder);
+      const active = cardOrder === order && status !== 'error';
+      card.classList.toggle('is-monitoring', active);
+      card.classList.toggle('is-loading', status === 'loading' && active);
+      card.setAttribute('aria-pressed', String(active && status !== 'error'));
+      card.setAttribute('aria-disabled', status === 'loading' && active ? 'true' : 'false');
+      const state = card.querySelector('[data-audio-track-state]');
+      if (!state) return;
+      state.classList.toggle('is-active', active && status !== 'error');
+      state.textContent = active
+        ? (status === 'loading' ? t('audio_preview_loading') : (status === 'error' ? t('audio_preview_failed') : t('audio_monitoring')))
+        : t('audio_listen');
+    });
+    trackTabButtons.forEach((tab) => {
+      const active = Number(tab.dataset.audioTrackTab) === activeTrackOrder;
+      tab.classList.toggle('is-active', active);
+      tab.classList.toggle('is-loading', Number(tab.dataset.audioTrackTab) === order && status === 'loading');
+      tab.setAttribute('aria-selected', active ? 'true' : 'false');
+      tab.tabIndex = active ? 0 : -1;
+    });
+    const selectedCard = trackCards.find((card) => Number(card.dataset.audioTrackOrder) === activeTrackOrder);
+    const language = selectedCard?.querySelector('[data-audio-track-language]')?.value
+      || selectedCard?.querySelector('[data-audio-track-language-label]')?.textContent
+      || '';
+    const trackTitle = selectedCard?.querySelector('.audio-track-info > strong')?.textContent || `A${activeTrackOrder + 1}`;
+    graphCanvas.setAttribute('aria-label', `${t('audio_live_monitor')}: ${trackTitle}${language ? `, ${language.toUpperCase()}` : ''}`);
+  };
+
+  const normalizeSubtitleLanguage = (value) => {
+    const primary = String(value || '').trim().toLowerCase().replaceAll('_', '-').split('-')[0];
+    return ({ tur: 'tr', eng: 'en', deu: 'de', ger: 'de', fra: 'fr', fre: 'fr' })[primary] || primary;
+  };
+  const getTrackSubtitleItem = (card) => {
+    const trackLanguage = normalizeSubtitleLanguage(card?.querySelector('[data-audio-track-language]')?.value
+      || card?.querySelector('[data-audio-track-language-label]')?.textContent
+      || card?.querySelector('[data-audio-track-subtitle]')?.dataset.subtitleLanguage);
+    if (!trackLanguage) return null;
+    const items = Array.isArray(asset.subtitleItems) ? asset.subtitleItems : [];
+    const activeByLang = asset.subtitleDefaultsByVersion?.[String(mediaEl.dataset.versionId || asset.defaultVersionId || asset.originalVersionId || '').trim()]
+      || asset.subtitleActiveByLang
+      || {};
+    const defaultUrl = String(activeByLang[trackLanguage] || '').trim();
+    const versionId = String(mediaEl.dataset.versionId || asset.defaultVersionId || asset.originalVersionId || '').trim();
+    const versionItems = items.filter((item) => String(item?.subtitleUrl || '').trim()
+      && (!versionId || !item.sourceVersionId || String(item.sourceVersionId) === versionId));
+    return (defaultUrl && versionItems.find((item) => String(item.subtitleUrl || '').trim() === defaultUrl))
+      || versionItems.find((item) => normalizeSubtitleLanguage(item.subtitleLang) === trackLanguage)
+      || null;
+  };
+  const syncTrackSubtitleChecks = () => {
+    const enabled = getSubtitleOverlayEnabled(asset.id, false);
+    trackSubtitleChecks.forEach((check) => {
+      const card = check.closest('[data-audio-track-order]');
+      const item = getTrackSubtitleItem(card);
+      check.disabled = !item;
+      check.checked = enabled && Number(card.dataset.audioTrackOrder) === subtitleTrackOrder
+        && Boolean(item && String(item.subtitleUrl).trim() === String(asset.subtitleUrl || '').trim());
+    });
+    const overlayCheck = root.querySelector('#subtitleOverlayCheck');
+    if (overlayCheck) overlayCheck.checked = getSubtitleOverlayEnabled(asset.id, false);
+  };
+  const setTrackSubtitle = async (check) => {
+    const card = check.closest('[data-audio-track-order]');
+    const item = getTrackSubtitleItem(card);
+    if (!item) {
+      check.checked = false;
+      return;
+    }
+    if (check.checked) {
+      const order = Number(card.dataset.audioTrackOrder);
+      if (order !== activeTrackOrder) {
+        pendingSubtitleTrackOrder = order;
+        card.click();
+        return;
+      }
+      const activeItem = activeTrackOrder === Number(card.dataset.audioTrackOrder) ? getTrackSubtitleItem(card) : item;
+      if (activeItem && String(asset.subtitleUrl || '').trim() !== String(activeItem.subtitleUrl || '').trim()) {
+        asset.subtitleUrl = activeItem.subtitleUrl;
+        asset.subtitleLang = activeItem.subtitleLang;
+        asset.subtitleLabel = activeItem.subtitleLabel;
+      }
+      subtitleTrackOrder = order;
+      setSubtitleOverlayEnabled(asset.id, true);
+    } else {
+      pendingSubtitleTrackOrder = null;
+      setSubtitleOverlayEnabled(asset.id, false);
+    }
+    syncSubtitleOverlayInOpenPlayers(asset);
+    syncTrackSubtitleChecks();
+  };
+  const onTrackSubtitleChange = (event) => { setTrackSubtitle(event.currentTarget); };
+  trackSubtitleChecks.forEach((check) => check.addEventListener('change', onTrackSubtitleChange));
+
+  const syncTrackPreviewTime = (force = false) => {
+    if (!externalMonitorActive || !Number.isFinite(mediaEl.currentTime)) return;
+    const drift = Math.abs((Number(trackPreview.currentTime) || 0) - mediaEl.currentTime);
+    if (force || drift > 0.18) {
+      try { trackPreview.currentTime = mediaEl.currentTime; } catch (_error) {}
+    }
+  };
+
+  const syncTrackPreviewPlayback = () => {
+    if (!externalMonitorActive) return;
+    trackPreview.playbackRate = Number(mediaEl.playbackRate) || 1;
+    syncTrackPreviewTime();
+    if (mediaEl.paused || mediaEl.ended) trackPreview.pause();
+    else trackPreview.play().catch(() => {});
+  };
+
+  const setExternalMonitorActive = (active) => {
+    externalMonitorActive = Boolean(active);
+    applyMasterVolume();
+    mediaEl.dispatchEvent(new CustomEvent('mam:audio-monitor-active', { detail: { active: externalMonitorActive } }));
+  };
+
+  const onTrackClick = async (event) => {
+    const card = event.currentTarget;
+    if (event.target instanceof Element && event.target.closest('[data-audio-track-language], .audio-track-subtitle-toggle')) return;
+    if (card.getAttribute('aria-disabled') === 'true') return;
+    const order = Number(card.dataset.audioTrackOrder);
+    const streamIndex = Number(card.dataset.audioStreamIndex);
+    if (!Number.isInteger(order) || !Number.isInteger(streamIndex)) return;
+    if (order === activeTrackOrder) {
+      if (pendingSubtitleTrackOrder === order) {
+        pendingSubtitleTrackOrder = null;
+        const check = card.querySelector('[data-audio-track-subtitle]');
+        if (check) {
+          check.checked = true;
+          await setTrackSubtitle(check);
+        }
+      }
+      return;
+    }
+    const requestToken = ++trackRequestToken;
+    trackPreview.pause();
+    updateTrackCards(order, 'loading');
+    try {
+      const assetId = String(mediaEl.dataset.assetId || '').trim();
+      const result = await api(`/api/assets/${encodeURIComponent(assetId)}/audio-tracks/${streamIndex}/preview`, { method: 'POST' });
+      if (requestToken !== trackRequestToken) return;
+      const previewUrl = String(result?.previewUrl || '').trim();
+      if (!previewUrl) throw new Error('Audio preview URL is missing');
+      await new Promise((resolve, reject) => {
+        let settled = false;
+        const timeoutId = window.setTimeout(() => failed(), 15000);
+        const cleanup = () => {
+          window.clearTimeout(timeoutId);
+          trackPreview.removeEventListener('canplay', ready);
+          trackPreview.removeEventListener('loadedmetadata', ready);
+          trackPreview.removeEventListener('error', failed);
+        };
+        const ready = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          resolve();
+        };
+        const failed = () => {
+          if (settled) return;
+          settled = true;
+          cleanup();
+          reject(new Error('Audio preview could not be loaded'));
+        };
+        trackPreview.addEventListener('canplay', ready, { once: true });
+        trackPreview.addEventListener('loadedmetadata', ready, { once: true });
+        trackPreview.addEventListener('error', failed, { once: true });
+        trackPreview.src = previewUrl;
+        trackPreview.load();
+        if (trackPreview.readyState >= HTMLMediaElement.HAVE_METADATA) ready();
+      });
+      if (requestToken !== trackRequestToken) return;
+      activeTrackOrder = order;
+      trackMonitorSelected.fill(true);
+      const activeCard = trackCards.find((item) => Number(item.dataset.audioTrackOrder) === order);
+      const labels = Array.from(activeCard?.querySelectorAll('.audio-track-channel-labels span') || [])
+        .map((item) => String(item.textContent || '').trim());
+      const selectedTrackChannels = Math.min(trackMonitorChannelLimit, Number(activeCard?.dataset.audioChannelCount) || 2);
+      renderChannelControls(selectedTrackChannels, labels, trackMonitorSelected);
+      applyTrackMonitorGains();
+      setExternalMonitorActive(true);
+      syncTrackPreviewTime(true);
+      syncTrackPreviewPlayback();
+      updateTrackCards(order);
+      syncTrackSubtitleChecks();
+      if (pendingSubtitleTrackOrder === order) {
+        pendingSubtitleTrackOrder = null;
+        const check = activeCard?.querySelector('[data-audio-track-subtitle]');
+        if (check) {
+          check.checked = true;
+          await setTrackSubtitle(check);
+        }
+      }
+    } catch (_error) {
+      if (requestToken === trackRequestToken) updateTrackCards(order, 'error');
+    }
+  };
+  trackCards.forEach((card) => card.addEventListener('click', onTrackClick));
+  const onTrackKeyDown = (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    if (event.target instanceof Element && event.target.closest('[data-audio-track-language], .audio-track-subtitle-toggle')) return;
+    event.preventDefault();
+    event.currentTarget.click();
+  };
+  trackCards.forEach((card) => card.addEventListener('keydown', onTrackKeyDown));
+  const onTrackLanguageChange = async (event) => {
+    const select = event.currentTarget;
+    const card = select.closest('[data-audio-stream-index]');
+    const assetId = String(mediaEl.dataset.assetId || '').trim();
+    const streamIndex = Number(card?.dataset.audioStreamIndex);
+    const language = String(select.value || '').trim().toLowerCase();
+    const previous = String(select.dataset.savedValue || select.defaultValue || '').trim().toLowerCase();
+    if (!assetId || !Number.isInteger(streamIndex) || !/^[a-z]{3}$/.test(language)) return;
+    select.disabled = true;
+    try {
+      await api(`/api/assets/${encodeURIComponent(assetId)}/audio-tracks/${streamIndex}/language`, {
+        method: 'PATCH',
+        body: JSON.stringify({ language })
+      });
+      select.dataset.savedValue = language;
+      select.title = '';
+      updateTrackCards(activeTrackOrder);
+    } catch (error) {
+      select.value = previous || 'und';
+      select.title = String(error?.message || 'Language update failed');
+      updateTrackCards(activeTrackOrder);
+    } finally {
+      select.disabled = false;
+    }
+  };
+  trackLanguageSelects.forEach((select) => {
+    select.dataset.savedValue = String(select.value || 'und');
+    select.addEventListener('change', onTrackLanguageChange);
+  });
+  const onTrackTabClick = (event) => {
+    const order = Number(event.currentTarget.dataset.audioTrackTab);
+    const card = trackCards.find((item) => Number(item.dataset.audioTrackOrder) === order);
+    card?.click();
+  };
+  const onTrackTabKeyDown = (event) => {
+    const current = trackTabButtons.indexOf(event.currentTarget);
+    if (current < 0 || !trackTabButtons.length) return;
+    let next = current;
+    if (event.key === 'ArrowRight') next = (current + 1) % trackTabButtons.length;
+    else if (event.key === 'ArrowLeft') next = (current - 1 + trackTabButtons.length) % trackTabButtons.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = trackTabButtons.length - 1;
+    else return;
+    event.preventDefault();
+    trackTabButtons[next].focus();
+    trackTabButtons[next].click();
+  };
+  trackTabButtons.forEach((tab) => tab.addEventListener('click', onTrackTabClick));
+  trackTabButtons.forEach((tab) => tab.addEventListener('keydown', onTrackTabKeyDown));
 
   const applyGains = () => {
     gains.forEach((gain, decodedIndex) => {
@@ -142,6 +494,17 @@ function initAudioTools(mediaEl, root = document) {
     const index = Number(target.dataset.channelIndex);
     if (Number.isNaN(index)) return;
 
+    if (externalMonitorActive) {
+      if (groupChannelsInput.checked) {
+        trackMonitorSelected.fill(target.checked);
+        controlsWrap.querySelectorAll('input[type="checkbox"]').forEach((checkbox) => { checkbox.checked = target.checked; });
+      } else {
+        trackMonitorSelected[index] = target.checked;
+      }
+      applyTrackMonitorGains();
+      return;
+    }
+
     if (groupChannelsInput.checked) {
       const nextValue = target.checked;
       selected.fill(nextValue);
@@ -154,6 +517,7 @@ function initAudioTools(mediaEl, root = document) {
 
     applyGains();
   };
+  renderChannelControls(channelCount, [], selected);
   applyGains();
 
   const g = graphCanvas.getContext('2d');
@@ -166,13 +530,21 @@ function initAudioTools(mediaEl, root = document) {
     stereoOut.disconnect();
     gains.forEach((node) => node.disconnect());
     analysers.forEach((node) => node.disconnect());
+    trackPreviewSource.disconnect();
+    trackPreviewSplitter.disconnect();
+    trackPreviewAnalysers.forEach((node) => node.disconnect());
     ctx.close().catch(() => {});
     return () => {};
   }
 
   const onMediaPlay = () => {
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    syncTrackPreviewPlayback();
   };
+  const onMediaPause = () => { if (externalMonitorActive) trackPreview.pause(); };
+  const onMediaSeeking = () => syncTrackPreviewTime(true);
+  const onMediaTimeUpdate = () => syncTrackPreviewTime(false);
+  const onMediaRateChange = () => syncTrackPreviewPlayback();
   const ensureAudioContext = () => {
     if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   };
@@ -182,12 +554,16 @@ function initAudioTools(mediaEl, root = document) {
 
   controlsWrap.addEventListener('change', onChannelChange);
   mediaEl.addEventListener('play', onMediaPlay);
+  mediaEl.addEventListener('pause', onMediaPause);
+  mediaEl.addEventListener('seeking', onMediaSeeking);
+  mediaEl.addEventListener('timeupdate', onMediaTimeUpdate);
+  mediaEl.addEventListener('ratechange', onMediaRateChange);
   mediaEl.addEventListener('playing', ensureAudioContext);
   mediaEl.addEventListener('volumechange', ensureAudioContext);
   mediaEl.addEventListener('volumechange', onVolumeChange);
   window.addEventListener('pointerdown', ensureAudioContext, { passive: true });
 
-  const peakHold = Array.from({ length: channelCount }, () => 0);
+  const peakHold = Array.from({ length: Math.max(channelCount, trackPreviewAnalysers.length) }, () => 0);
   // Meter calibration:
   // -18 dB RMS sine should look close to upper range (for easier visual matching),
   // while preserving a fixed headroom for unusually hot material.
@@ -202,7 +578,7 @@ function initAudioTools(mediaEl, root = document) {
   const resizeCanvasToDisplay = () => {
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     const displayW = Math.max(180, Math.round(graphCanvas.clientWidth || 320));
-    const displayH = Math.max(180, Math.round(graphCanvas.clientHeight || 320));
+    const displayH = Math.max(compactAudioPanel ? 96 : 180, Math.round(graphCanvas.clientHeight || 320));
     const pixelW = Math.round(displayW * dpr);
     const pixelH = Math.round(displayH * dpr);
     if (graphCanvas.width !== pixelW || graphCanvas.height !== pixelH) {
@@ -219,16 +595,27 @@ function initAudioTools(mediaEl, root = document) {
     const lightToolsTheme = document.documentElement.dataset.theme === 'light'
       && (document.body.classList.contains('video-tools-page-mode') || Boolean(graphCanvas.closest('#assetDetail')));
     g.clearRect(0, 0, width, height);
-    g.fillStyle = lightToolsTheme ? '#f1f3f6' : '#121212';
+    g.fillStyle = lightToolsTheme ? '#f1f3f6' : (compactAudioPanel ? '#101923' : '#121212');
     g.fillRect(0, 0, width, height);
 
-    const cols = channelCount;
-    const gap = 10;
+    const activeAnalysers = externalMonitorActive ? trackPreviewAnalysers : analysers;
+    const activeTrackCard = trackCards.find((card) => Number(card.dataset.audioTrackOrder) === activeTrackOrder);
+    const selectedTrackChannels = Number(activeTrackCard?.dataset.audioChannelCount) || 2;
+    const activeChannelCount = externalMonitorActive
+      ? Math.min(activeAnalysers.length, selectedTrackChannels)
+      : activeAnalysers.length;
+    const visibleAnalysers = activeAnalysers.slice(0, activeChannelCount);
+    const activeTrackLabels = Array.from(activeTrackCard?.querySelectorAll('.audio-track-channel-labels span') || [])
+      .map((item) => String(item.textContent || '').trim());
+    const cols = activeChannelCount;
+    const gap = compactAudioPanel ? Math.min(16, Math.max(2, width / (cols * 6))) : 10;
     const isDetailGraph = Boolean(graphCanvas.closest('#assetDetail'));
     const baselineCols = 8;
     const baselineMeterW = Math.max(18, Math.floor((width - ((baselineCols + 1) * gap)) / baselineCols));
     const computedMeterW = Math.max(18, Math.floor((width - ((cols + 1) * gap)) / cols));
-    const meterW = isDetailGraph ? Math.min(computedMeterW, baselineMeterW) : computedMeterW;
+    const meterW = compactAudioPanel
+      ? Math.max(2, Math.min(26, Math.floor((width - 32 - ((cols - 1) * gap)) / cols)))
+      : (isDetailGraph ? Math.min(computedMeterW, baselineMeterW) : computedMeterW);
     const meterH = Math.max(80, height - 44);
     const totalMetersW = (cols * meterW) + ((cols - 1) * gap);
     const startX = Math.max(gap, Math.round((width - totalMetersW) / 2));
@@ -238,9 +625,9 @@ function initAudioTools(mediaEl, root = document) {
     controlsWrap.style.width = `${totalMetersW}px`;
     controlsWrap.style.marginLeft = `${startX}px`;
     controlsWrap.style.marginRight = '0';
-    const frameLevels = Array.from({ length: channelCount }, () => 0);
-    analysers.forEach((analyser, decodedIndex) => {
-      const channelIndex = decodedToDisplay[decodedIndex] ?? decodedIndex;
+    const frameLevels = Array.from({ length: activeChannelCount }, () => 0);
+    visibleAnalysers.forEach((analyser, decodedIndex) => {
+      const channelIndex = externalMonitorActive ? decodedIndex : (decodedToDisplay[decodedIndex] ?? decodedIndex);
       const timeData = new Uint8Array(analyser.fftSize);
       analyser.getByteTimeDomainData(timeData);
 
@@ -267,7 +654,7 @@ function initAudioTools(mediaEl, root = document) {
       const activeH = Math.max(2, Math.round(meterH * level));
       const py = y + meterH - activeH;
       const grad = g.createLinearGradient(0, y, 0, y + meterH);
-      if (selected[channelIndex]) {
+      if (externalMonitorActive ? trackMonitorSelected[channelIndex] : selected[channelIndex]) {
         grad.addColorStop(0, '#e74c3c');
         grad.addColorStop(0.35, '#f1c40f');
         grad.addColorStop(1, '#2ecc71');
@@ -283,9 +670,9 @@ function initAudioTools(mediaEl, root = document) {
       g.fillRect(x, peakY, meterW, 2);
 
       g.fillStyle = lightToolsTheme ? '#3e4959' : '#dce3f3';
-      g.font = '11px IBM Plex Sans';
+      g.font = '11px system-ui, sans-serif';
       g.textAlign = 'center';
-      g.fillText(`CH ${channelIndex + 1}`, x + (meterW / 2), y + meterH + 16);
+      g.fillText(activeTrackLabels[channelIndex] || `CH ${channelIndex + 1}`, x + (meterW / 2), y + meterH + 16);
     });
     g.textAlign = 'left';
     const now = Date.now();
@@ -347,16 +734,32 @@ function initAudioTools(mediaEl, root = document) {
   mediaEl.addEventListener('mam:frame-step', onFrameStepPreview);
 
   draw();
+  if (trackCards.length) trackCards[0].click();
+  syncTrackSubtitleChecks();
 
   return () => {
     controlsWrap.removeEventListener('change', onChannelChange);
     mediaEl.removeEventListener('play', onMediaPlay);
+    mediaEl.removeEventListener('pause', onMediaPause);
+    mediaEl.removeEventListener('seeking', onMediaSeeking);
+    mediaEl.removeEventListener('timeupdate', onMediaTimeUpdate);
+    mediaEl.removeEventListener('ratechange', onMediaRateChange);
     mediaEl.removeEventListener('playing', ensureAudioContext);
     mediaEl.removeEventListener('volumechange', ensureAudioContext);
     mediaEl.removeEventListener('volumechange', onVolumeChange);
     mediaEl.removeEventListener('seeked', onSeekedPreview);
     mediaEl.removeEventListener('mam:frame-step', onFrameStepPreview);
     window.removeEventListener('pointerdown', ensureAudioContext);
+    trackCards.forEach((card) => card.removeEventListener('click', onTrackClick));
+    trackCards.forEach((card) => card.removeEventListener('keydown', onTrackKeyDown));
+    trackTabButtons.forEach((tab) => tab.removeEventListener('click', onTrackTabClick));
+    trackTabButtons.forEach((tab) => tab.removeEventListener('keydown', onTrackTabKeyDown));
+    trackLanguageSelects.forEach((select) => select.removeEventListener('change', onTrackLanguageChange));
+    trackSubtitleChecks.forEach((check) => check.removeEventListener('change', onTrackSubtitleChange));
+    trackLayoutHead?.removeEventListener('click', toggleTrackLayout);
+    trackLayoutHead?.removeEventListener('keydown', onTrackLayoutKeyDown);
+    trackPreview.pause();
+    trackPreview.removeAttribute('src');
     if (rafId) cancelAnimationFrame(rafId);
     if (oneShotRafId) cancelAnimationFrame(oneShotRafId);
     source.disconnect();
@@ -367,6 +770,15 @@ function initAudioTools(mediaEl, root = document) {
     masterGain.disconnect();
     gains.forEach((node) => node.disconnect());
     analysers.forEach((node) => node.disconnect());
+    trackPreviewSource.disconnect();
+    trackPreviewSplitter.disconnect();
+    trackPreviewAnalysers.forEach((node) => node.disconnect());
+    trackMonitorLeftChannelGains.forEach((node) => node.disconnect());
+    trackMonitorRightChannelGains.forEach((node) => node.disconnect());
+    trackMonitorLeftBus.disconnect();
+    trackMonitorRightBus.disconnect();
+    trackMonitorMerger.disconnect();
+    trackMonitorMaster.disconnect();
     ctx.close().catch(() => {});
   };
 }
@@ -742,7 +1154,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
           </div>
           <div class="subtitle-item-actions">
             <a class="subtitle-item-download-btn" href="${escapeHtml(item.subtitleUrl)}" download target="_blank" rel="noreferrer">${t('subtitle_download')}</a>
-            ${itemLanguage !== 'tr' ? `<button type="button" class="subtitle-item-translate-btn">${t('subtitle_translate_tr')}</button>` : ''}
+            ${itemLanguage === 'en' ? `<button type="button" class="subtitle-item-translate-btn">${t('subtitle_translate_tr')}</button>` : ''}
             ${currentUserCanDeleteAssetsRef.get() ? `<button type="button" class="subtitle-item-remove-btn">${t('subtitle_remove')}</button>` : ''}
             ${isDefault ? (isToolsWorkspace ? '' : defaultBadge)
               : canSetDefault ? `<button type="button" class="subtitle-item-use-btn subtitle-item-default-action" title="${escapeHtml(t('subtitle_make_default'))}" aria-label="${escapeHtml(t('subtitle_make_default'))}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.7 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L10 2.7Z"/></svg></button>` : ''}

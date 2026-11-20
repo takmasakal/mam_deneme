@@ -69,7 +69,7 @@ document.addEventListener('mam:version-order-changed', (event) => {
 });
 const SESSION_CURRENT_USER_LABEL = 'mam.current.user.label';
 const LOCAL_PERMISSION_REFRESH = 'mam.permissions.updated';
-const I18N_PATH = '/i18n.json';
+const I18N_PATH = '/i18n.json?v=20261120-audio-track-cards';
 const FALLBACK_LOGOUT_URL = '/oauth2/sign_out?rd=%2Foauth2%2Fstart%3Frd%3D%252F';
 const LOGOUT_URL_TIMEOUT_MS = 1200;
 const DETAIL_PANEL_BASE_MIN_PX = 377;
@@ -2556,6 +2556,7 @@ const playerVideoToolsModule = window.createMainPlayerVideoToolsModule({
   },
   subtitleOverlayEnabledByAsset,
   getSubtitleOverlayEnabled,
+  setSubtitleOverlayEnabled,
   syncSubtitleOverlayInOpenPlayers,
   ensureDetailPanelMinWidth,
   resetDetailPanelDynamicMinWidth,
@@ -2563,8 +2564,8 @@ const playerVideoToolsModule = window.createMainPlayerVideoToolsModule({
   LOCAL_VIDEO_TOOLS_ORDER
 });
 
-function initAudioTools(mediaEl, root = document) {
-  return playerVideoToolsModule.initAudioTools(mediaEl, root);
+function initAudioTools(mediaEl, asset, root = document) {
+  return playerVideoToolsModule.initAudioTools(mediaEl, asset, root);
 }
 
 function initVideoSubtitleTools(mediaEl, asset, root = document) {

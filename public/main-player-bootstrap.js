@@ -92,7 +92,7 @@
           }
         }
         if (isVideo(asset) || isAudio(asset)) {
-          cleanups.push(initAudioTools(mediaEl, root));
+          cleanups.push(initAudioTools(mediaEl, asset, root));
         }
         const startAt = Math.max(0, Number(options.startAtSeconds) || 0);
         if (startAt > 0) {

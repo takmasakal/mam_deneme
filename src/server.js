@@ -204,6 +204,13 @@ const localMediaOperationsAdapter = Object.freeze({
       const result = await localMediaToolAdapter.extractAudio(inputPath, outputPath, job.options, context);
       return Object.freeze({ status: 'completed', output: job.output, result });
     }
+    if (job.task === PROCESSING_TASKS.MEDIA_TRANSCODE) {
+      if (!job.output) throw new Error('Media transcode output storage reference is required');
+      const outputPath = processingStorageService.resolve(job.output);
+      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      const result = await localMediaToolAdapter.transcodeMedia(inputPath, outputPath, job.options);
+      return Object.freeze({ status: 'completed', output: job.output, result });
+    }
     throw new Error(`Local media operations adapter does not support task ${job.task}`);
   }
 });
@@ -3397,7 +3404,19 @@ async function findAssetForPublicUploadUrl(publicUrl) {
     `,
     [safeUrl]
   );
-  return result.rows?.[0] || null;
+  const directMatch = result.rows?.[0] || null;
+  if (directMatch) return directMatch;
+
+  // Audio monitor renditions are immutable, on-demand derivatives. They are
+  // intentionally not stored as the asset's primary proxy URL, so resolve
+  // their owner from the strict filename contract before applying the normal
+  // asset visibility check in secureUploadAssetAccess().
+  const monitorMatch = safeUrl.match(
+    /^\/uploads\/\d{4}\/\d{1,2}\/\d{1,2}\/previews\/([A-Za-z0-9_-]{8,128})-a\d+-\d+-monitor-v\d+\.m4a$/
+  );
+  if (!monitorMatch) return null;
+  const monitorAsset = await pool.query('SELECT * FROM assets WHERE id = $1 LIMIT 1', [monitorMatch[1]]);
+  return monitorAsset.rows?.[0] || null;
 }
 
 async function secureUploadAssetAccess(req, res, next) {
@@ -6389,6 +6408,22 @@ async function generateVideoThumbnail(inputPath, outputPath, options = {}) {
   return mediaOperationsService.execute(job);
 }
 
+async function generateAudioTrackPreview(inputPath, outputPath, options = {}) {
+  const job = createProcessingJob({
+    application: APP_DISPLAY_NAME,
+    task: PROCESSING_TASKS.MEDIA_TRANSCODE,
+    assetId: options.assetId || 'internal-audio-track-preview',
+    input: processingStorageService.toReference(inputPath),
+    output: processingStorageService.toReference(outputPath),
+    options: {
+      profile: 'audio-monitor',
+      audioStreamIndex: Number(options.audioStreamIndex),
+      audioCodecCopy: options.audioCodecCopy === true
+    }
+  });
+  return mediaOperationsService.execute(job);
+}
+
 async function regenerateVideoThumbnailForAsset(row, options = {}) {
   if (!isVideoCandidate({ mimeType: row.mime_type, fileName: row.file_name, declaredType: row.type })) {
     throw new Error('Thumbnail generation with timecode is supported only for video assets');
@@ -7496,6 +7531,7 @@ registerAssetRoutes(app, {
   getMediaAudioChannelCount,
   summarizeFfmpegError,
   generateVideoThumbnail,
+  generateAudioTrackPreview,
   isPdfCandidate,
   generatePdfThumbnail,
   generatePdfFallbackThumbnail,
