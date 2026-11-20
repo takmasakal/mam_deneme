@@ -1405,10 +1405,19 @@ html[data-theme="dark"] .photo-ocr-modal {
   --video-tools-field-text: #fff;
 }
 
-.media-tools-workspace #media-tools-ocr .tool-options-menu-ocr :is(summary, .ocr-flow-stage h5),
-.photo-ocr-modal :is(.photo-ocr-head, .photo-ocr-panel-title) {
+html[data-theme="dark"] .media-tools-workspace #media-tools-ocr .tool-options-menu-ocr :is(summary, .ocr-flow-stage h5),
+html[data-theme="dark"] .photo-ocr-modal :is(.photo-ocr-head, .photo-ocr-panel-title) {
   background: #162130;
   color: #f8f1f3;
+}
+
+html[data-theme="light"] .photo-ocr-modal :is(.photo-ocr-head, .photo-ocr-panel-title) {
+  background: #fff0f3;
+  color: #ad1235;
+}
+
+html[data-theme="light"] .photo-ocr-modal .photo-ocr-head {
+  border-bottom-color: #ebd4db;
 }
 
 .media-tools-workspace #media-tools-ocr .tool-options-menu-ocr summary {
