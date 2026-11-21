@@ -36,11 +36,14 @@ function audioChannelLabels(channelLayout, channels) {
 }
 
 function audioLayoutLabel(channelLayout, channels) {
-  const normalized = String(channelLayout || '').trim().toLowerCase();
-  if (normalized === 'mono' || Number(channels) === 1) return 'Mono';
-  if (normalized === 'stereo' || Number(channels) === 2) return 'Stereo';
-  if (normalized) return normalized.replace(/^([0-9.]+)(.*)$/, (_match, count, suffix) => `${count}${suffix}`);
-  return Number(channels) > 0 ? `${Number(channels)}ch` : '';
+  const count = Number(channels);
+  if (!Number.isInteger(count) || count < 1) return '';
+  const layout = String(channelLayout || '').trim();
+  const surround = /^(\d+)\.(\d+)(?:\(.*\))?$/.exec(layout);
+  if (surround && Number(surround[2]) > 0 && Number(surround[1]) + Number(surround[2]) === count) {
+    return `${surround[1]}.${surround[2]}ch`;
+  }
+  return `${count}ch`;
 }
 
 function buildProxyScaleFilter(width, height) {

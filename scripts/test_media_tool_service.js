@@ -50,9 +50,10 @@ async function run() {
   assert.strictEqual(parseFfprobeFraction('0/0'), 0);
   assert.deepStrictEqual(audioChannelLabels('5.1(side)', 6), ['FL', 'FR', 'FC', 'LFE', 'SL', 'SR']);
   assert.deepStrictEqual(audioChannelLabels('', 3), ['CH 1', 'CH 2', 'CH 3']);
-  assert.strictEqual(audioLayoutLabel('mono', 1), 'Mono');
-  assert.strictEqual(audioLayoutLabel('stereo', 2), 'Stereo');
-  assert.strictEqual(audioLayoutLabel('5.1(side)', 6), '5.1(side)');
+  assert.strictEqual(audioLayoutLabel('mono', 1), '1ch');
+  assert.strictEqual(audioLayoutLabel('stereo', 2), '2ch');
+  assert.strictEqual(audioLayoutLabel('quad', 4), '4ch');
+  assert.strictEqual(audioLayoutLabel('5.1(side)', 6), '5.1ch');
 
   assert.deepStrictEqual(
     buildAudioExtractArgs('/in.mp4', '/out.wav'),
