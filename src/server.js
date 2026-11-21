@@ -6408,6 +6408,24 @@ async function generateVideoThumbnail(inputPath, outputPath, options = {}) {
   return mediaOperationsService.execute(job);
 }
 
+async function compareTwoChannelAudio(inputPath, streamIndex, durationArgs = []) {
+  const result = await runCommandCapture('ffmpeg', [
+    '-hide_banner', '-v', 'error', '-xerror', '-i', inputPath,
+    '-filter_complex', `[0:${streamIndex}]asplit=2[a][b];[a]pan=mono|c0=c0[left];[b]pan=mono|c0=c1[right]`,
+    '-map', '[left]', '-map', '[right]', ...durationArgs, '-c:a', 'pcm_f64le', '-f', 'streamhash', '-'
+  ]);
+  if (!result.ok) return null;
+  const hashes = Array.from(result.stdout.matchAll(/^\d+,a,SHA256=([a-f0-9]+)$/gm), (match) => match[1]);
+  if (hashes.length !== 2 || hashes.includes('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')) return null;
+  return hashes[0] === hashes[1] ? 'Dual Mono' : 'Stereo';
+}
+
+async function classifyTwoChannelAudio(inputPath, streamIndex) {
+  const sample = await compareTwoChannelAudio(inputPath, streamIndex, ['-t', '3']);
+  if (sample === 'Stereo') return sample;
+  return compareTwoChannelAudio(inputPath, streamIndex);
+}
+
 async function generateAudioTrackPreview(inputPath, outputPath, options = {}) {
   const job = createProcessingJob({
     application: APP_DISPLAY_NAME,
@@ -7532,6 +7550,7 @@ registerAssetRoutes(app, {
   summarizeFfmpegError,
   generateVideoThumbnail,
   generateAudioTrackPreview,
+  classifyTwoChannelAudio,
   isPdfCandidate,
   generatePdfThumbnail,
   generatePdfFallbackThumbnail,

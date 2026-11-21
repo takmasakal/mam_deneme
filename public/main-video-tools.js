@@ -353,7 +353,8 @@ function initAudioTools(mediaEl, asset, root = document) {
     updateTrackCards(order, 'loading');
     try {
       const assetId = String(mediaEl.dataset.assetId || '').trim();
-      const result = await api(`/api/assets/${encodeURIComponent(assetId)}/audio-tracks/${streamIndex}/preview`, { method: 'POST' });
+      const previewPath = `/api/assets/${encodeURIComponent(assetId)}/audio-tracks/${streamIndex}/preview`;
+      const result = await api(previewPath, { method: 'POST' });
       if (requestToken !== trackRequestToken) return;
       const previewUrl = String(result?.previewUrl || '').trim();
       if (!previewUrl) throw new Error('Audio preview URL is missing');
@@ -389,6 +390,15 @@ function initAudioTools(mediaEl, asset, root = document) {
       activeTrackOrder = order;
       trackMonitorSelected.fill(true);
       const activeCard = trackCards.find((item) => Number(item.dataset.audioTrackOrder) === order);
+      const layoutBadge = activeCard?.querySelector('.audio-layout-badge');
+      if (layoutBadge && result?.track?.layoutLabel) layoutBadge.textContent = result.track.layoutLabel;
+      if (layoutBadge && Number(result?.track?.channels) === 2 && result.track.layoutLabel === '2ch') {
+        api(`${previewPath}?analyzeLayout=1`, { method: 'POST' }).then((analysis) => {
+          if (layoutBadge.isConnected && analysis?.track?.layoutLabel) {
+            layoutBadge.textContent = analysis.track.layoutLabel;
+          }
+        }).catch(() => {});
+      }
       const labels = Array.from(activeCard?.querySelectorAll('.audio-track-channel-labels span') || [])
         .map((item) => String(item.textContent || '').trim());
       const selectedTrackChannels = Math.min(trackMonitorChannelLimit, Number(activeCard?.dataset.audioChannelCount) || 2);

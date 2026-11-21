@@ -247,7 +247,7 @@ function mediaViewer(asset, options = {}) {
     }
     const audioTrackRows = audioStreamOptions.length
       ? audioStreamOptions.map((track, index) => {
-          const layout = String(track.layoutLabel || (Number(track.channels) === 1 ? 'Mono' : (Number(track.channels) === 2 ? 'Stereo' : `${Number(track.channels) || 0}ch`)));
+          const layout = String(Number(track.channels) === 2 ? '2ch' : track.layoutLabel || (Number(track.channels) === 1 ? 'Mono' : `${Number(track.channels) || 0}ch`));
           const language = String(track.language || 'und').trim().toLowerCase() || 'und';
           const detail = [String(track.codec || '').toUpperCase(), Number(track.sampleRate) > 0 ? `${Math.round(Number(track.sampleRate) / 1000)} kHz` : ''].filter(Boolean).join(' • ');
           const languageCodes = Array.from(new Set([language, 'tur', 'eng', 'deu', 'fra', 'spa', 'ita', 'ara', 'rus', 'und']));

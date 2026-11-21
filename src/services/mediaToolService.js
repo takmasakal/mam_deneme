@@ -38,7 +38,7 @@ function audioChannelLabels(channelLayout, channels) {
 function audioLayoutLabel(channelLayout, channels) {
   const normalized = String(channelLayout || '').trim().toLowerCase();
   if (normalized === 'mono' || Number(channels) === 1) return 'Mono';
-  if (normalized === 'stereo' || Number(channels) === 2) return 'Stereo';
+  if (Number(channels) === 2) return '2ch';
   if (normalized) return normalized.replace(/^([0-9.]+)(.*)$/, (_match, count, suffix) => `${count}${suffix}`);
   return Number(channels) > 0 ? `${Number(channels)}ch` : '';
 }

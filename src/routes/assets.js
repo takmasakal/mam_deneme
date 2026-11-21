@@ -128,6 +128,7 @@ function registerAssetRoutes(app, deps) {
     summarizeFfmpegError,
     generateVideoThumbnail,
     generateAudioTrackPreview,
+    classifyTwoChannelAudio,
     isPdfCandidate,
     generatePdfThumbnail,
     generatePdfFallbackThumbnail,
@@ -1965,6 +1966,8 @@ function registerAssetRoutes(app, deps) {
     }
   });
 
+  const pendingAudioLayoutAnalyses = new Map();
+
   app.post('/api/assets/:id/audio-tracks/:streamIndex/preview', async (req, res) => {
     try {
       const loaded = await loadVisibleAssetRow(req, req.params.id);
@@ -2001,7 +2004,26 @@ function registerAssetRoutes(app, deps) {
           try { if (fs.existsSync(workPath)) fs.unlinkSync(workPath); } catch (_error) {}
         }
       }
-      return res.json({ assetId: row.id, streamIndex, track, previewUrl: preview.publicUrl });
+      let layoutLabel = track.layoutLabel;
+      if (Number(track.channels) === 2) {
+        const layoutPath = `${preview.absolutePath}.layout`;
+        const cached = await fs.promises.readFile(layoutPath, 'utf8').catch(() => '');
+        if (cached === 'Stereo' || cached === 'Dual Mono') {
+          layoutLabel = cached;
+        } else if (req.query.analyzeLayout === '1') {
+          let analysis = pendingAudioLayoutAnalyses.get(layoutPath);
+          if (!analysis) {
+            analysis = (async () => {
+              const detected = await classifyTwoChannelAudio(sourcePath, streamIndex);
+              if (detected) await fs.promises.writeFile(layoutPath, detected).catch(() => {});
+              return detected;
+            })().finally(() => pendingAudioLayoutAnalyses.delete(layoutPath));
+            pendingAudioLayoutAnalyses.set(layoutPath, analysis);
+          }
+          layoutLabel = await analysis || layoutLabel;
+        }
+      }
+      return res.json({ assetId: row.id, streamIndex, track: { ...track, layoutLabel }, previewUrl: preview.publicUrl });
     } catch (error) {
       console.warn('Audio track preview generation failed', {
         assetId: req.params.id,
