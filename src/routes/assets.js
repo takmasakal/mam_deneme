@@ -2006,7 +2006,7 @@ function registerAssetRoutes(app, deps) {
       }
       let layoutLabel = track.layoutLabel;
       if (Number(track.channels) === 2) {
-        const layoutPath = `${preview.absolutePath}.layout`;
+        const layoutPath = `${preview.absolutePath}.layout-correlation-v1`;
         const cached = await fs.promises.readFile(layoutPath, 'utf8').catch(() => '');
         if (cached === 'Stereo' || cached === 'Dual Mono') {
           layoutLabel = cached;

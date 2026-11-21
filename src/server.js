@@ -6408,22 +6408,50 @@ async function generateVideoThumbnail(inputPath, outputPath, options = {}) {
   return mediaOperationsService.execute(job);
 }
 
-async function compareTwoChannelAudio(inputPath, streamIndex, durationArgs = []) {
+async function measureTwoChannelAudio(inputPath, streamIndex, sampleOnly = false) {
+  // The third channel lets us recover L·R from the energies of L, R and (L+R)/2.
+  const filters = [
+    ...(sampleOnly ? ['atrim=duration=3'] : []),
+    'aresample=48000',
+    'pan=3c|c0=c0|c1=c1|c2=0.5*c0+0.5*c1',
+    'asetnsamples=n=4800:p=0',
+    'astats=metadata=1:reset=1:measure_perchannel=RMS_level:measure_overall=none',
+    'ametadata=print:file=-'
+  ];
   const result = await runCommandCapture('ffmpeg', [
     '-hide_banner', '-v', 'error', '-xerror', '-i', inputPath,
-    '-filter_complex', `[0:${streamIndex}]asplit=2[a][b];[a]pan=mono|c0=c0[left];[b]pan=mono|c0=c1[right]`,
-    '-map', '[left]', '-map', '[right]', ...durationArgs, '-c:a', 'pcm_f64le', '-f', 'streamhash', '-'
+    '-map', `0:${streamIndex}`, '-af', filters.join(','), '-f', 'null', '-'
   ]);
   if (!result.ok) return null;
-  const hashes = Array.from(result.stdout.matchAll(/^\d+,a,SHA256=([a-f0-9]+)$/gm), (match) => match[1]);
-  if (hashes.length !== 2 || hashes.includes('e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')) return null;
-  return hashes[0] === hashes[1] ? 'Dual Mono' : 'Stereo';
+
+  const minimumEnergy = 10 ** (-55 / 10);
+  const minimumCorrelation = 0.995;
+  let activeWindows = 0;
+  let consecutiveDifferent = 0;
+  for (const frame of result.stdout.split(/^frame:/m)) {
+    const energies = Array.from(frame.matchAll(/^lavfi\.astats\.[123]\.RMS_level=(.+)$/gm),
+      (match) => 10 ** ((match[1] === '-inf' ? -Infinity : Number(match[1])) / 10));
+    if (energies.length !== 3 || energies.some((energy) => !Number.isFinite(energy))) {
+      consecutiveDifferent = 0;
+      continue;
+    }
+    const [left, right, mid] = energies;
+    if (Math.max(left, right) < minimumEnergy) {
+      consecutiveDifferent = 0;
+      continue;
+    }
+    activeWindows += 1;
+    const correlation = left && right ? (4 * mid - left - right) / (2 * Math.sqrt(left * right)) : 0;
+    consecutiveDifferent = correlation < minimumCorrelation ? consecutiveDifferent + 1 : 0;
+    if (consecutiveDifferent >= 3) return 'Stereo';
+  }
+  return activeWindows >= 3 ? 'Dual Mono' : null;
 }
 
 async function classifyTwoChannelAudio(inputPath, streamIndex) {
-  const sample = await compareTwoChannelAudio(inputPath, streamIndex, ['-t', '3']);
+  const sample = await measureTwoChannelAudio(inputPath, streamIndex, true);
   if (sample === 'Stereo') return sample;
-  return compareTwoChannelAudio(inputPath, streamIndex);
+  return measureTwoChannelAudio(inputPath, streamIndex);
 }
 
 async function generateAudioTrackPreview(inputPath, outputPath, options = {}) {
