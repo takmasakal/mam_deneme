@@ -20,7 +20,7 @@ async function start() {
   const usePostgres = String(process.env.PROCESSING_WORKER_STORE || 'postgres').toLowerCase() !== 'memory';
   const pool = usePostgres ? new Pool({ connectionString: process.env.DATABASE_URL }) : null;
   const store = usePostgres ? createPostgresProcessingJobStore({ pool }) : createMemoryProcessingJobStore();
-  const tasks = [PROCESSING_TASKS.VIDEO_PROXY, PROCESSING_TASKS.VIDEO_THUMBNAIL, PROCESSING_TASKS.VIDEO_PROBE, PROCESSING_TASKS.AUDIO_EXTRACT, PROCESSING_TASKS.MEDIA_TRANSCODE, PROCESSING_TASKS.VIDEO_OCR_FRAMES, PROCESSING_TASKS.IMAGE_THUMBNAIL, PROCESSING_TASKS.IMAGE_PREVIEW, PROCESSING_TASKS.DOCUMENT_THUMBNAIL, PROCESSING_TASKS.DOCUMENT_PREVIEW];
+  const tasks = [PROCESSING_TASKS.VIDEO_PROXY, PROCESSING_TASKS.VIDEO_THUMBNAIL, PROCESSING_TASKS.VIDEO_PROBE, PROCESSING_TASKS.VIDEO_SUBTITLE_PROBE, PROCESSING_TASKS.VIDEO_SUBTITLE_EXTRACT, PROCESSING_TASKS.AUDIO_EXTRACT, PROCESSING_TASKS.MEDIA_TRANSCODE, PROCESSING_TASKS.VIDEO_OCR_FRAMES, PROCESSING_TASKS.IMAGE_THUMBNAIL, PROCESSING_TASKS.IMAGE_PREVIEW, PROCESSING_TASKS.DOCUMENT_THUMBNAIL, PROCESSING_TASKS.DOCUMENT_PREVIEW];
   const worker = createProcessingWorkerService({ domain: 'media', serviceName: 'media-operations-worker', tasks, store, executor, concurrency: process.env.MEDIA_OPERATIONS_CONCURRENCY, onEvent: (event) => console.log(JSON.stringify({ timestamp: new Date().toISOString(), ...event })) });
   await worker.initialize();
   worker.drain().catch((error) => console.error('Initial worker drain failed', error));

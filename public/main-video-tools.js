@@ -1142,29 +1142,36 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       const versionLabel = versionRows[sourceVersionIndex]?.label || (sourceVersionId ? `v${Math.max(0, sourceVersionIndex) + 1}` : '');
       const languageLabel = isToolsWorkspace && itemLanguage ? subtitleLanguageName(itemLanguage) : item.subtitleLang;
       const defaultBadge = isDefault ? `<span class="subtitle-item-default" title="${escapeHtml(defaultLabel)}">${escapeHtml(defaultLabel)}</span>` : '';
+      const isEmbedded = item.sourceType === 'embedded';
+      const sourceBadge = isEmbedded ? `<span class="subtitle-item-lang subtitle-item-origin">${escapeHtml(t('subtitle_source_embedded'))}${item.sourceCodec ? ` · ${escapeHtml(item.sourceCodec.toUpperCase())}` : ''}</span>` : '';
+      const canPlayItem = !isEmbedded || item.sourcePlayable !== false;
       return `
-        <div class="subtitle-item-row${isDefault ? ' active' : ''}${isPlaying ? ' is-playing' : ''}" data-subtitle-url="${escapeHtml(item.subtitleUrl)}" data-subtitle-default="${isDefault ? '1' : '0'}" data-source-version-id="${escapeHtml(sourceVersionId)}" data-version-color="${versionColorIndex}" style="--subtitle-version-accent:${versionColors[versionColorIndex]}">
+        <div class="subtitle-item-row${isDefault ? ' active' : ''}${isPlaying ? ' is-playing' : ''}${isEmbedded ? ' is-embedded' : ''}${canPlayItem ? '' : ' is-unsupported'}" data-subtitle-url="${escapeHtml(item.subtitleUrl)}" data-subtitle-default="${isDefault ? '1' : '0'}" data-source-version-id="${escapeHtml(sourceVersionId)}" data-version-color="${versionColorIndex}" style="--subtitle-version-accent:${versionColors[versionColorIndex]}">
           <div class="subtitle-item-content">
             <span class="subtitle-item-label" title="${escapeHtml(item.subtitleLabel || item.subtitleLang || 'subtitle')}">${escapeHtml(item.subtitleLabel || item.subtitleLang || 'subtitle')}</span>
             <div class="subtitle-item-meta">
               <span class="subtitle-item-lang">${escapeHtml([languageLabel, versionLabel].filter(Boolean).join(' · '))}</span>
-              ${isPlaying || isToolsWorkspace ? `<span class="subtitle-track-playing">${escapeHtml(t('subtitle_now_showing'))}</span>` : ''}
+              ${sourceBadge}
+              ${isEmbedded && !canPlayItem ? `<span class="subtitle-item-lang subtitle-item-unsupported">${escapeHtml(t('subtitle_embedded_image_unsupported'))}</span>` : ''}
+              ${isPlaying ? `<span class="subtitle-track-playing">${escapeHtml(t('subtitle_now_showing'))}</span>` : ''}
               ${isToolsWorkspace ? defaultBadge : ''}
             </div>
           </div>
           <div class="subtitle-item-actions">
-            <a class="subtitle-item-download-btn" href="${escapeHtml(item.subtitleUrl)}" download target="_blank" rel="noreferrer">${t('subtitle_download')}</a>
-            ${itemLanguage === 'en' ? `<button type="button" class="subtitle-item-translate-btn">${t('subtitle_translate_tr')}</button>` : ''}
-            ${currentUserCanDeleteAssetsRef.get() ? `<button type="button" class="subtitle-item-remove-btn">${t('subtitle_remove')}</button>` : ''}
+            ${canPlayItem ? `<a class="subtitle-item-download-btn" href="${escapeHtml(item.subtitleUrl)}" download target="_blank" rel="noreferrer">${t('subtitle_download')}</a>` : ''}
+            ${!isEmbedded && itemLanguage === 'en' ? `<button type="button" class="subtitle-item-translate-btn">${t('subtitle_translate_tr')}</button>` : ''}
+            ${!isEmbedded && currentUserCanDeleteAssetsRef.get() ? `<button type="button" class="subtitle-item-remove-btn">${t('subtitle_remove')}</button>` : ''}
             ${isDefault ? (isToolsWorkspace ? '' : defaultBadge)
-              : canSetDefault ? `<button type="button" class="subtitle-item-use-btn subtitle-item-default-action" title="${escapeHtml(t('subtitle_make_default'))}" aria-label="${escapeHtml(t('subtitle_make_default'))}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.7 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L10 2.7Z"/></svg></button>` : ''}
+              : canSetDefault && canPlayItem ? `<button type="button" class="subtitle-item-use-btn subtitle-item-default-action" title="${escapeHtml(t('subtitle_make_default'))}" aria-label="${escapeHtml(t('subtitle_make_default'))}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.7 2.2 4.5 5 .7-3.6 3.5.9 5-4.5-2.4-4.5 2.4.9-5-3.6-3.5 5-.7L10 2.7Z"/></svg></button>` : ''}
           </div>
         </div>
       `;
     }).join('');
-    itemsEl.querySelectorAll('.subtitle-item-row[data-subtitle-default="1"]').forEach((rowEl) => {
+    itemsEl.querySelectorAll('.subtitle-item-row').forEach((rowEl) => {
       rowEl.addEventListener('click', (event) => {
         if (event.target.closest('button, a')) return;
+        if (!rowEl.classList.contains('is-embedded') && rowEl.dataset.subtitleDefault !== '1') return;
+        if (rowEl.classList.contains('is-unsupported')) return;
         const subtitleUrl = rowEl.dataset.subtitleUrl || '';
         if (subtitleUrl && (subtitleUrl !== asset.subtitleUrl || !getOverlayEnabled())) {
           selectSubtitleForPlayback(subtitleUrl);

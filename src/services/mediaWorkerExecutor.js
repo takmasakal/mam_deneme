@@ -28,6 +28,15 @@ function createMediaWorkerExecutor(options = {}) {
     if (job.task === PROCESSING_TASKS.VIDEO_PROBE) {
       return { output: null, result: await mediaTools.probeMediaTechnicalInfo(inputPath) };
     }
+    if (job.task === PROCESSING_TASKS.VIDEO_SUBTITLE_PROBE) {
+      return { output: null, result: { streams: await mediaTools.getMediaSubtitleStreamOptions(inputPath) } };
+    }
+    if (job.task === PROCESSING_TASKS.VIDEO_SUBTITLE_EXTRACT) {
+      if (!outputPath) throw new Error('Embedded subtitle output storage reference is required');
+      const streamIndex = Number(job.options?.streamIndex);
+      await mediaTools.extractSubtitleStreamToVtt(inputPath, outputPath, streamIndex);
+      return { output: job.output, result: { streamIndex, format: 'webvtt' } };
+    }
     if (job.task === PROCESSING_TASKS.AUDIO_EXTRACT) {
       return { output: job.output, result: await mediaTools.extractAudio(inputPath, outputPath, job.options, context) };
     }
