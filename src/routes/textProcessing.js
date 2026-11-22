@@ -996,12 +996,17 @@ function registerTextProcessingRoutes(app, deps) {
       }
   
       const dc = row.dc_metadata && typeof row.dc_metadata === 'object' ? row.dc_metadata : {};
-      const items = sanitizeSubtitleItems(dc.subtitleItems);
+      const storedItems = sanitizeSubtitleItems(dc.subtitleItems);
+      const embeddedItems = sanitizeSubtitleItems(dc.embeddedSubtitleItems);
+      const items = [...storedItems, ...embeddedItems];
       const requestedUrl = String(req.body?.subtitleUrl || '').trim();
       const subtitleUrl = requestedUrl || String(dc.subtitleUrl || '').trim();
       if (!subtitleUrl) return res.status(400).json({ error: 'No subtitle found for this asset' });
       const selected = items.find((item) => item.subtitleUrl === subtitleUrl);
       if (!selected) return res.status(400).json({ error: 'Subtitle item not found' });
+      if (selected.sourceType === 'embedded' && selected.sourcePlayable === false) {
+        return res.status(415).json({ error: 'This embedded subtitle format cannot be displayed as text yet' });
+      }
 
       const subtitleLang = normalizeSubtitleLang(req.body?.lang || selected.subtitleLang || 'tr');
       const subtitleLabel = String(req.body?.label || selected.subtitleLabel || '').trim() || 'subtitle';
@@ -1020,7 +1025,8 @@ function registerTextProcessingRoutes(app, deps) {
         subtitleUrl,
         subtitleLang,
         subtitleLabel,
-        subtitleItems: updatedItems,
+        subtitleItems: updatedItems.filter((item) => item.sourceType !== 'embedded'),
+        embeddedSubtitleItems: updatedItems.filter((item) => item.sourceType === 'embedded'),
         subtitleOriginalVersionId: originalVersionId,
         subtitleDefaultsByVersion: updateSubtitleDefaults(
           dc,
@@ -1046,7 +1052,7 @@ function registerTextProcessingRoutes(app, deps) {
       );
       const updatedRow = updatedResult.rows[0];
       // Activating or renaming a track does not change its indexed language.
-      if (subtitleLang !== normalizeSubtitleLang(selected.subtitleLang)) {
+      if (selected.sourceType !== 'embedded' && subtitleLang !== normalizeSubtitleLang(selected.subtitleLang)) {
         try {
           await pool.query(
             `

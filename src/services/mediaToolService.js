@@ -353,6 +353,52 @@ function createMediaToolService(options = {}) {
     }
   }
 
+  async function getMediaSubtitleStreamOptions(inputPath) {
+    if (!inputPath || !fileSystem.existsSync(inputPath)) return [];
+    let probe;
+    try {
+      probe = await runCommandCapture('ffprobe', [
+        '-v', 'error', '-select_streams', 's',
+        '-show_entries', 'stream=index,codec_name:stream_disposition=default,forced:stream_tags=language,title',
+        '-of', 'json', inputPath
+      ]);
+    } catch (_error) {
+      return [];
+    }
+    if (!probe?.ok) return [];
+    const textCodecs = new Set(['subrip', 'ass', 'ssa', 'mov_text', 'webvtt', 'text', 'sami', 'microdvd', 'jacosub', 'mpl2', 'subviewer', 'subviewer1', 'realtext']);
+    const imageCodecs = new Set(['dvd_subtitle', 'dvb_subtitle', 'hdmv_pgs_subtitle', 'xsub']);
+    try {
+      const streams = JSON.parse(String(probe.stdout || '{}'))?.streams;
+      return (Array.isArray(streams) ? streams : []).map((stream, order) => {
+        const codec = String(stream?.codec_name || '').trim().toLowerCase();
+        const language = String(stream?.tags?.language || '').trim().toLowerCase();
+        const title = String(stream?.tags?.title || '').trim();
+        return {
+          order,
+          index: Number.isFinite(Number(stream?.index)) ? Number(stream.index) : -1,
+          codec,
+          language,
+          title,
+          isDefault: Number(stream?.disposition?.default) === 1,
+          isForced: Number(stream?.disposition?.forced) === 1,
+          formatType: textCodecs.has(codec) ? 'text' : imageCodecs.has(codec) ? 'image' : 'unsupported',
+          playable: textCodecs.has(codec),
+          label: [title, language ? language.toUpperCase() : '', codec.toUpperCase()].filter(Boolean).join(' · ')
+        };
+      }).filter((stream) => stream.index >= 0);
+    } catch (_error) {
+      return [];
+    }
+  }
+
+  async function extractSubtitleStreamToVtt(inputPath, outputPath, streamIndex) {
+    const index = Number(streamIndex);
+    if (!Number.isInteger(index) || index < 0) throw new Error('Invalid subtitle stream index');
+    await runFfmpeg(['-y', '-i', inputPath, '-map', `0:${index}`, '-vn', '-an', '-c:s', 'webvtt', '-f', 'webvtt', outputPath]);
+    if (!fileSystem.existsSync(outputPath) || fileSystem.statSync(outputPath).size <= 0) throw new Error('Embedded subtitle extraction produced an empty file');
+  }
+
   async function getMediaAudioChannelCount(inputPath) {
     const streams = await getMediaAudioStreams(inputPath);
     if (!streams.length) return 0;
@@ -549,6 +595,8 @@ function createMediaToolService(options = {}) {
     getMediaAudioChannelCount,
     getMediaAudioStreamOptions,
     getMediaAudioStreams,
+    getMediaSubtitleStreamOptions,
+    extractSubtitleStreamToVtt,
     getVideoDurationSeconds,
     probeMediaTechnicalInfo,
     runFfmpeg,

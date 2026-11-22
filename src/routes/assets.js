@@ -138,6 +138,7 @@ function registerAssetRoutes(app, deps) {
     getVideoDurationSeconds,
     resolvePlaybackInputPath,
     getMediaAudioStreamOptions,
+    embeddedSubtitleService,
     probeMediaTechnicalInfo,
     publicUploadUrlToAbsolutePath,
     resolveStoredUrl,
@@ -150,6 +151,7 @@ function registerAssetRoutes(app, deps) {
     isMediaJobCancelled,
     clearMediaJobRuntime,
     recordAuditEvent,
+    detectAuditClient,
     nanoid
   } = deps;
 
@@ -1871,11 +1873,85 @@ function registerAssetRoutes(app, deps) {
       } else {
         asset.defaultVersionId = '';
       }
+      const subtitleSourceVersionId = String(asset.defaultVersionId || asset.originalVersionId || '').trim();
+      const subtitleSourceVersion = asset.versions.find((version) => String(version.versionId || '') === subtitleSourceVersionId);
+      const subtitleSourcePath = String(subtitleSourceVersion?.snapshotSourcePath || '').trim()
+        || publicUploadUrlToAbsolutePath(subtitleSourceVersion?.snapshotMediaUrl || '')
+        || resolveAssetSourcePath(row);
+      if (String(asset.type || '').trim().toLowerCase() === 'video' && subtitleSourcePath && fs.existsSync(subtitleSourcePath)) {
+        const sourceFingerprint = getTechnicalInfoFingerprint(subtitleSourcePath);
+        const dcMetadata = row.dc_metadata && typeof row.dc_metadata === 'object' ? { ...row.dc_metadata } : {};
+        const scanByVersion = dcMetadata.embeddedSubtitleScans && typeof dcMetadata.embeddedSubtitleScans === 'object'
+          ? { ...dcMetadata.embeddedSubtitleScans }
+          : {};
+        let embeddedItems = Array.isArray(dcMetadata.embeddedSubtitleItems) ? dcMetadata.embeddedSubtitleItems : [];
+        const currentScan = scanByVersion[subtitleSourceVersionId];
+        if (String(currentScan?.fingerprint || '') !== sourceFingerprint) {
+          let streams = null;
+          try { streams = await embeddedSubtitleService.scan({ assetId: row.id, inputPath: subtitleSourcePath }); } catch (error) {
+            console.warn('Embedded subtitle scan failed', { assetId: row.id, versionId: subtitleSourceVersionId, error: String(error?.message || error || '') });
+          }
+          if (Array.isArray(streams)) {
+            const orderedStreams = streams.slice().sort((a, b) => Number(a.isDefault) - Number(b.isDefault));
+            const detectedItems = orderedStreams.map((stream) => ({
+              id: `embedded-${subtitleSourceVersionId}-${stream.index}`,
+              subtitleUrl: `/api/assets/${encodeURIComponent(row.id)}/embedded-subtitle.vtt?versionId=${encodeURIComponent(subtitleSourceVersionId)}&streamIndex=${encodeURIComponent(stream.index)}`,
+              subtitleLang: String(stream.language || 'und').slice(0, 12),
+              subtitleLabel: String(stream.title || stream.language || `Embedded subtitle ${stream.order + 1}`).trim(),
+              sourceVersionId: subtitleSourceVersionId,
+              sourceType: 'embedded',
+              sourceStreamIndex: stream.index,
+              sourceCodec: stream.codec,
+              sourceFormatType: stream.formatType,
+              sourceIsDefault: stream.isDefault === true,
+              sourceIsForced: stream.isForced === true,
+              sourcePlayable: stream.playable === true,
+              sourceFingerprint,
+              createdAt: row.created_at || new Date().toISOString()
+            }));
+            embeddedItems = [
+              ...embeddedItems.filter((item) => String(item?.sourceVersionId || '') !== subtitleSourceVersionId),
+              ...detectedItems
+            ];
+            scanByVersion[subtitleSourceVersionId] = { fingerprint: sourceFingerprint, scannedAt: new Date().toISOString() };
+            dcMetadata.embeddedSubtitleItems = embeddedItems;
+            dcMetadata.embeddedSubtitleScans = scanByVersion;
+            const updated = await pool.query(
+              'UPDATE assets SET dc_metadata = $2::jsonb WHERE id = $1 RETURNING dc_metadata',
+              [row.id, JSON.stringify(dcMetadata)]
+            );
+            row.dc_metadata = updated.rows[0]?.dc_metadata || dcMetadata;
+            embeddedItems = Array.isArray(row.dc_metadata.embeddedSubtitleItems) ? row.dc_metadata.embeddedSubtitleItems : detectedItems;
+          }
+        }
+        asset.dcMetadata = row.dc_metadata || dcMetadata;
+        asset.embeddedSubtitleItems = embeddedItems;
+        asset.subtitleItems = [
+          ...(Array.isArray(asset.subtitleItems) ? asset.subtitleItems.filter((item) => item.sourceType !== 'embedded') : []),
+          ...embeddedItems
+        ];
+      }
       asset.cuts = cutsResult.rows.map(mapCutRow);
-      res.json(withPlaybackSubtitles(
-        asset,
-        asset.defaultVersionId || asset.originalVersionId,
-        asset.originalVersionId
+      const playbackAsset = withPlaybackSubtitles(
+        asset, asset.defaultVersionId || asset.originalVersionId, asset.originalVersionId
+      );
+      if (detectAuditClient?.(req)?.client === 'mobile') {
+        const playbackItems = playbackAsset.playbackSubtitleItems;
+        playbackAsset.subtitleItems = playbackItems;
+        playbackAsset.dcMetadata = {
+          ...playbackAsset.dcMetadata,
+          subtitleItems: playbackItems,
+          subtitleUrl: playbackAsset.subtitleUrl,
+          subtitleLang: playbackAsset.subtitleLang,
+          subtitleLabel: playbackAsset.subtitleLabel,
+          subtitleActiveByLang: playbackAsset.subtitleActiveByLang
+        };
+        delete playbackAsset.subtitleDefaultsByVersion;
+        delete playbackAsset.dcMetadata.subtitleDefaultsByVersion;
+        delete playbackAsset.dcMetadata.subtitleOriginalVersionId;
+      }
+      res.set('Cache-Control', 'private, no-store');
+      res.json(playbackAsset);
     } catch (_error) {
       res.status(500).json({ error: 'Failed to load asset' });
     }
@@ -1933,7 +2009,10 @@ function registerAssetRoutes(app, deps) {
           } : {})
         }
       };
-      const subtitleItems = Array.isArray(nextDcMetadata.subtitleItems) ? nextDcMetadata.subtitleItems : [];
+      const subtitleItems = [
+        ...(Array.isArray(nextDcMetadata.subtitleItems) ? nextDcMetadata.subtitleItems : []),
+        ...(Array.isArray(nextDcMetadata.embeddedSubtitleItems) ? nextDcMetadata.embeddedSubtitleItems : [])
+      ];
       const originalVersionId = String(original.rows[0]?.version_id || '').trim();
       nextDcMetadata = {
         ...nextDcMetadata,
@@ -1948,6 +2027,55 @@ function registerAssetRoutes(app, deps) {
       res.json({ saved: true, defaultVersionId: versionId });
     } catch (_error) {
       res.status(500).json({ error: 'Failed to save default version' });
+    }
+  });
+
+app.get('/api/assets/:id/embedded-subtitle.vtt', async (req, res) => {
+    try {
+      const loaded = await loadVisibleAssetRow(req, req.params.id);
+      if (loaded.status !== 200) return res.status(loaded.status).json({ error: loaded.error });
+      const versionId = String(req.query.versionId || '').trim();
+      const streamIndex = Number(req.query.streamIndex);
+      if (!versionId || !Number.isInteger(streamIndex) || streamIndex < 0) {
+        return res.status(400).json({ error: 'A version and subtitle stream are required' });
+      }
+      const versionResult = await pool.query(
+        `SELECT snapshot_source_path, snapshot_media_url, snapshot_file_name, snapshot_mime_type, action_type
+           FROM asset_versions WHERE asset_id = $1 AND version_id = $2`,
+        [req.params.id, versionId]
+      );
+      const version = versionResult.rows[0];
+      if (!version || ['attachment', 'office_original', 'pdf_original'].includes(String(version.action_type || '').toLowerCase())) {
+        return res.status(404).json({ error: 'Video version not found' });
+      }
+      const mimeType = String(version.snapshot_mime_type || '').toLowerCase();
+      if (!isVideoCandidate({ mimeType, fileName: version.snapshot_file_name, declaredType: 'video' })) {
+        return res.status(400).json({ error: 'Embedded subtitles are available for video versions only' });
+      }
+      const sourcePath = String(version.snapshot_source_path || '').trim()
+        || publicUploadUrlToAbsolutePath(version.snapshot_media_url || '');
+      if (!sourcePath || !fs.existsSync(sourcePath)) return res.status(404).json({ error: 'Video source was not found' });
+      const embeddedItems = Array.isArray(loaded.row?.dc_metadata?.embeddedSubtitleItems)
+        ? loaded.row.dc_metadata.embeddedSubtitleItems
+        : [];
+      const track = embeddedItems.find((item) => String(item?.sourceVersionId || '') === versionId
+        && Number(item?.sourceStreamIndex) === streamIndex);
+      if (!track) return res.status(404).json({ error: 'Embedded subtitle stream was not found' });
+      if (track.sourcePlayable !== true) return res.status(415).json({ error: 'This embedded subtitle is image-based and cannot be displayed as text yet' });
+      if (String(track.sourceFingerprint || '') !== getTechnicalInfoFingerprint(sourcePath)) {
+        return res.status(409).json({ error: 'Embedded subtitle source has changed; refresh the asset details' });
+      }
+      const contents = await embeddedSubtitleService.extractToVtt({ assetId: req.params.id, inputPath: sourcePath, streamIndex });
+      res.set('Cache-Control', 'private, max-age=1800');
+      return res.type('text/vtt; charset=utf-8').send(contents);
+    } catch (error) {
+      console.warn('Embedded subtitle extraction failed', {
+        assetId: req.params.id,
+        versionId: String(req.query.versionId || ''),
+        streamIndex: String(req.query.streamIndex || ''),
+        error: String(error?.message || error || '')
+      });
+      return res.status(500).json({ error: 'Failed to extract embedded subtitle' });
     }
   });
 
@@ -2937,6 +3065,36 @@ function registerAssetRoutes(app, deps) {
       if (await rejectIfForeignEditLock(req, res, assetId)) return undefined;
       if (String(row.action_type || '').trim().toLowerCase() === 'pdf_original') {
         return res.status(400).json({ error: 'Protected version cannot be deleted' });
+      }
+      const dcMetadata = assetRow.dc_metadata && typeof assetRow.dc_metadata === 'object' ? { ...assetRow.dc_metadata } : {};
+      const embeddedSubtitleItems = Array.isArray(dcMetadata.embeddedSubtitleItems) ? dcMetadata.embeddedSubtitleItems : [];
+      const removedEmbeddedUrls = new Set(embeddedSubtitleItems
+        .filter((item) => String(item?.sourceVersionId || '') === versionId)
+        .map((item) => String(item?.subtitleUrl || '').trim())
+        .filter(Boolean));
+      if (removedEmbeddedUrls.size) {
+        dcMetadata.embeddedSubtitleItems = embeddedSubtitleItems.filter((item) => String(item?.sourceVersionId || '') !== versionId);
+        const scans = dcMetadata.embeddedSubtitleScans && typeof dcMetadata.embeddedSubtitleScans === 'object'
+          ? { ...dcMetadata.embeddedSubtitleScans }
+          : {};
+        delete scans[versionId];
+        dcMetadata.embeddedSubtitleScans = scans;
+        const defaults = dcMetadata.subtitleDefaultsByVersion && typeof dcMetadata.subtitleDefaultsByVersion === 'object'
+          ? { ...dcMetadata.subtitleDefaultsByVersion }
+          : {};
+        for (const key of Object.keys(defaults)) {
+          if (!defaults[key] || typeof defaults[key] !== 'object') continue;
+          defaults[key] = Object.fromEntries(Object.entries(defaults[key]).filter(([, url]) => !removedEmbeddedUrls.has(String(url || ''))));
+        }
+        dcMetadata.subtitleDefaultsByVersion = defaults;
+        dcMetadata.subtitleActiveByLang = Object.fromEntries(Object.entries(dcMetadata.subtitleActiveByLang || {})
+          .filter(([, url]) => !removedEmbeddedUrls.has(String(url || ''))));
+        if (removedEmbeddedUrls.has(String(dcMetadata.subtitleUrl || ''))) {
+          dcMetadata.subtitleUrl = '';
+          dcMetadata.subtitleLang = '';
+          dcMetadata.subtitleLabel = '';
+        }
+        await pool.query('UPDATE assets SET dc_metadata = $2::jsonb WHERE id = $1', [assetId, JSON.stringify(dcMetadata)]);
       }
       const cleanupTargets = [...collectAssetCleanupPaths({}, [row]), ...(typeof collectVersionPreviewCleanupPaths === 'function' ? collectVersionPreviewCleanupPaths(assetRow, row) : [])];
       await pool.query('DELETE FROM asset_versions WHERE asset_id = $1 AND version_id = $2', [assetId, versionId]);

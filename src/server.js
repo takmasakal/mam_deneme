@@ -24,6 +24,7 @@ const { createAssetEditLockService } = require('./services/assetEditLockService'
 const { createImageDerivativeService } = require('./services/imageDerivativeService');
 const { createMetadataEnrichmentService } = require('./services/metadataEnrichmentService');
 const { createMediaToolService } = require('./services/mediaToolService');
+const { createEmbeddedSubtitleService } = require('./services/embeddedSubtitleService');
 const { createAiExecutionService } = require('./services/aiExecutionService');
 const { subtitleBackendForModel, subtitleTranscriptionScript } = require('./services/subtitleModelRuntime');
 const { createMediaOperationsService } = require('./services/mediaOperationsService');
@@ -197,6 +198,18 @@ const localMediaOperationsAdapter = Object.freeze({
       const result = await localMediaToolAdapter.probeMediaTechnicalInfo(inputPath);
       return Object.freeze({ status: 'completed', output: null, result });
     }
+    if (job.task === PROCESSING_TASKS.VIDEO_SUBTITLE_PROBE) {
+      const streams = await localMediaToolAdapter.getMediaSubtitleStreamOptions(inputPath);
+      return Object.freeze({ status: 'completed', output: null, result: { streams } });
+    }
+    if (job.task === PROCESSING_TASKS.VIDEO_SUBTITLE_EXTRACT) {
+      if (!job.output) throw new Error('Embedded subtitle output storage reference is required');
+      const outputPath = processingStorageService.resolve(job.output);
+      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      const streamIndex = Number(job.options?.streamIndex);
+      await localMediaToolAdapter.extractSubtitleStreamToVtt(inputPath, outputPath, streamIndex);
+      return Object.freeze({ status: 'completed', output: job.output, result: { streamIndex, format: 'webvtt' } });
+    }
     if (job.task === PROCESSING_TASKS.AUDIO_EXTRACT) {
       if (!job.output) throw new Error('Audio extract output storage reference is required');
       const outputPath = processingStorageService.resolve(job.output);
@@ -226,6 +239,14 @@ const mediaOperationsService = createMediaOperationsService({
   mode: process.env.MEDIA_EXECUTION_MODE || 'local',
   localAdapter: localMediaOperationsAdapter,
   remoteAdapter: remoteMediaOperationsAdapter
+});
+const embeddedSubtitleService = createEmbeddedSubtitleService({
+  mediaOperationsService,
+  processingStorageService,
+  fs,
+  path,
+  nanoid,
+  application: String(APP_DISPLAY_NAME || 'MetMAM').trim().toLowerCase()
 });
 const {
   getMediaAudioChannelCount,
@@ -1008,6 +1029,16 @@ function sanitizeSubtitleItems(value) {
         subtitleLang: normalizeSubtitleLang(item.subtitleLang),
         subtitleLabel: String(item.subtitleLabel || '').trim() || 'subtitle',
         sourceVersionId: String(item.sourceVersionId || '').trim(),
+        ...(String(item.sourceType || '').trim().toLowerCase() === 'embedded' ? {
+          sourceType: 'embedded',
+          sourceStreamIndex: Number.isInteger(Number(item.sourceStreamIndex)) ? Number(item.sourceStreamIndex) : -1,
+          sourceCodec: String(item.sourceCodec || '').trim().toLowerCase(),
+          sourceFormatType: String(item.sourceFormatType || '').trim().toLowerCase(),
+          sourceIsDefault: item.sourceIsDefault === true,
+          sourceIsForced: item.sourceIsForced === true,
+          sourcePlayable: item.sourcePlayable !== false,
+          sourceFingerprint: String(item.sourceFingerprint || '').trim()
+        } : {}),
         createdAt: String(item.createdAt || new Date().toISOString())
       };
     })
@@ -7487,6 +7518,7 @@ registerAssetRoutes(app, {
   getVideoDurationSeconds,
   resolvePlaybackInputPath,
   getMediaAudioStreamOptions,
+  embeddedSubtitleService,
   probeMediaTechnicalInfo,
   publicUploadUrlToAbsolutePath,
   resolveStoredUrl,

@@ -16,7 +16,10 @@ function createAssetMapperService(deps = {}) {
     const proxyUrl = resolveStoredUrl(row.proxy_url, 'proxies');
     const thumbnailUrl = resolveStoredUrl(row.thumbnail_url, 'thumbnails');
     const dcMetadata = row.dc_metadata && typeof row.dc_metadata === 'object' ? row.dc_metadata : {};
-    let subtitleItems = sanitizeSubtitleItems(dcMetadata.subtitleItems);
+    let subtitleItems = [
+      ...sanitizeSubtitleItems(dcMetadata.subtitleItems),
+      ...sanitizeSubtitleItems(dcMetadata.embeddedSubtitleItems)
+    ];
     let videoOcrItems = sanitizeVideoOcrItems(dcMetadata.videoOcrItems);
     let photoOcrItems = sanitizePhotoOcrItems(dcMetadata.photoOcrItems);
     if (!subtitleItems.length && String(dcMetadata.subtitleUrl || '').trim()) {

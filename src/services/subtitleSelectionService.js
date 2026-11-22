@@ -14,13 +14,24 @@ function resolveSubtitleActiveByLang(dcMetadata = {}, subtitleItems = []) {
   const itemByUrl = new Map();
   const activeByLang = {};
 
-  items.forEach((item) => {
+  // Preserve the existing sidecar/generated subtitle fallback behavior. Embedded
+  // defaults are a fallback only when the language has no app-managed track.
+  items.filter((item) => item?.sourceType !== 'embedded').forEach((item) => {
     const subtitleUrl = String(item?.subtitleUrl || '').trim();
     const langKey = subtitleLanguageKey(item?.subtitleLang);
     if (!subtitleUrl || !langKey) return;
     itemByUrl.set(subtitleUrl, item);
     // Existing assets without a language map use the newest item per language.
     activeByLang[langKey] = subtitleUrl;
+  });
+  items.filter((item) => item?.sourceType === 'embedded').forEach((item) => {
+    const subtitleUrl = String(item?.subtitleUrl || '').trim();
+    const langKey = subtitleLanguageKey(item?.subtitleLang);
+    if (!subtitleUrl || !langKey) return;
+    itemByUrl.set(subtitleUrl, item);
+    if (!activeByLang[langKey] && item.sourceIsDefault === true && item.sourcePlayable !== false) {
+      activeByLang[langKey] = subtitleUrl;
+    }
   });
 
   const stored = dc.subtitleActiveByLang && typeof dc.subtitleActiveByLang === 'object'
