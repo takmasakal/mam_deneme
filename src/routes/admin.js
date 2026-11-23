@@ -2675,6 +2675,8 @@ app.get('/api/admin/subtitle-records/content', async (req, res) => {
       return res.status(404).json({ error: 'Subtitle file not found' });
     }
     const content = fs.readFileSync(filePath, 'utf8');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
     return res.json({ content, subtitleUrl: item.subtitleUrl || '' });
   } catch (_error) {
     return res.status(500).json({ error: 'Failed to read subtitle content' });
@@ -2714,6 +2716,8 @@ app.patch('/api/admin/subtitle-records/content', async (req, res) => {
     try {
       await syncSubtitleCueIndexForAssetRow(updatedRes.rows[0]);
     } catch (_error) {}
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Pragma', 'no-cache');
     return res.json({ ok: true });
   } catch (_error) {
     return res.status(500).json({ error: 'Failed to save subtitle content' });
