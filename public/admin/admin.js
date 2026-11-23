@@ -846,7 +846,22 @@
       richArea.addEventListener('beforeinput', (event) => { if (event.inputType === 'insertParagraph' || event.inputType === 'insertLineBreak') { event.preventDefault(); insertText('\n'); } });
       richArea.addEventListener('paste', (event) => { const text = event.clipboardData?.getData('text/plain'); if (typeof text === 'string') { event.preventDefault(); insertText(text); } });
       richArea.addEventListener('input', syncSource);
-      richArea.addEventListener('click', (event) => { const target = event.target.closest('[data-editor-timecode]'); if (!target) return; const seconds = parseEditorTimecode(target.dataset.editorTimecode); if (!Number.isFinite(seconds)) return; richArea.querySelectorAll('.v2-editor-inline-tc').forEach((item) => item.classList.toggle('active', item === target)); if (mediaElement) mediaElement.currentTime = Math.max(0, seconds); if (timecode) timecode.textContent = formatEditorTimecode(seconds); });
+      const seekEditorToTimecode = (value) => {
+        const seconds = parseEditorTimecode(value);
+        if (!Number.isFinite(seconds)) return false;
+        if (mediaElement) mediaElement.currentTime = Math.max(0, seconds);
+        if (timecode) timecode.textContent = formatEditorTimecode(seconds);
+        return true;
+      };
+      richArea.addEventListener('click', (event) => {
+        const target = event.target.closest('[data-editor-timecode]');
+        if (!target) return;
+        // Read the visible text: the data attribute can become stale when a
+        // timestamp is edited in-place inside the contenteditable surface.
+        const value = String(target.textContent || '').trim();
+        if (!seekEditorToTimecode(value)) return;
+        richArea.querySelectorAll('.v2-editor-inline-tc').forEach((item) => item.classList.toggle('active', item === target));
+      });
       backdrop.querySelector('.v2-editor-use-selection').addEventListener('click', () => { const selection = window.getSelection?.(); const selected = selection && richArea.contains(selection.anchorNode) ? selection.toString().trim() : ''; if (selected) backdrop.querySelector('.v2-editor-wrong').value = selected; });
       backdrop.querySelector('.v2-editor-add-correction').addEventListener('click', async () => { const wrong = backdrop.querySelector('.v2-editor-wrong').value.trim(), correct = backdrop.querySelector('.v2-editor-correct').value.trim(); if (!wrong || !correct) return; try { await api('/api/admin/turkish-corrections', { method:'POST', body:JSON.stringify({wrong, correct}) }); applyCorrection(wrong, correct); await loadCorrections(); } catch (error) { correctionMessage.textContent = error.message; } });
       correctionRows.addEventListener('click', async (event) => { const row = event.target.closest('.v2-editor-correction-row'); if (!row) return; if (event.target.closest('[data-correction-apply]')) applyCorrection(row.dataset.wrong, row.dataset.correct); if (event.target.closest('[data-correction-delete]')) { await api(`/api/admin/turkish-corrections?wrong=${encodeURIComponent(row.dataset.wrong)}`, {method:'DELETE'}); await loadCorrections(); } });
@@ -858,7 +873,7 @@
       updateMediaControls();
       backdrop.querySelector('.v2-editor-close').addEventListener('click', () => close(null));
       backdrop.querySelector('.v2-editor-cancel').addEventListener('click', () => close(null));
-      backdrop.querySelector('.v2-editor-save').addEventListener('click', async (event) => { event.currentTarget.disabled = true; try { syncSource(); status.textContent = `${t('loading')}...`; await onSave(String(area.value || '')); status.textContent = t('content_saved'); } catch (error) { status.textContent = error.message; } finally { event.currentTarget.disabled = false; } });
+      backdrop.querySelector('.v2-editor-save').addEventListener('click', async (event) => { event.currentTarget.disabled = true; try { const activeTimecode = richArea.querySelector('.v2-editor-inline-tc.active'); if (activeTimecode) seekEditorToTimecode(String(activeTimecode.textContent || '').trim()); syncSource(); status.textContent = `${t('loading')}...`; await onSave(String(area.value || '')); status.textContent = t('content_saved'); } catch (error) { status.textContent = error.message; } finally { event.currentTarget.disabled = false; } });
       backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(null); });
       loadCorrections(); richArea.focus();
     });
