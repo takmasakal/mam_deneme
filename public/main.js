@@ -2087,8 +2087,7 @@ async function api(path, options = {}) {
   }
 
   if (!response.ok) {
-    const isProfileFailure = String(path).split('?')[0] === '/api/me' && response.status >= 500;
-    window.mamSessionExpiry?.handle(response.status, textBody, parsedBody, { force: isProfileFailure });
+    window.mamSessionExpiry?.handle(response.status, textBody, parsedBody);
     const fallback = textBody
       ? textBody.replace(/\s+/g, ' ').trim().slice(0, 220)
       : '';

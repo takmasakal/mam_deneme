@@ -1365,8 +1365,7 @@ async function api(path, options = {}) {
     body = textBody ? JSON.parse(textBody) : {};
   } catch (_error) {}
   if (!response.ok) {
-    const isProfileFailure = String(path).split('?')[0] === '/api/me' && response.status >= 500;
-    window.mamSessionExpiry?.handle(response.status, textBody, body, { force: isProfileFailure });
+    window.mamSessionExpiry?.handle(response.status, textBody, body);
     throw new Error(formatApiError(body));
   }
   return body;

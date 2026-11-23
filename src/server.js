@@ -747,18 +747,12 @@ function getRequestDerivedOidcSettings(settings, req) {
   };
 }
 
-function buildLogoutUrl(req) {
+function buildLogoutUrl() {
   if (!USE_OAUTH2_PROXY) return '/';
-  const requestOrigin = `${resolveRequestProtocol(req)}://${resolveRequestHost(req)}`.replace(/\/+$/, '');
-  const postLogoutRedirectUri = `${requestOrigin}/oauth2/start?rd=%2F`;
-  const keycloakPublicBaseUrl = trimTrailingSlashes(KEYCLOAK_PUBLIC_URL)
-    || `${resolveRequestProtocol(req)}://${hostWithoutPort(resolveRequestHost(req))}:${String(process.env.KEYCLOAK_PUBLIC_PORT || '8081').trim() || '8081'}`;
-  const keycloakLogoutUrl = `${buildRealmIssuerUrl(keycloakPublicBaseUrl)}/protocol/openid-connect/logout`
-    + `?client_id=${encodeURIComponent(OAUTH2_PROXY_CLIENT_ID)}`
-    + `&post_logout_redirect_uri=${encodeURIComponent(postLogoutRedirectUri)}`;
-
-  // First clear oauth2-proxy cookies, then clear Keycloak and return directly to the login flow.
-  return `/oauth2/sign_out?rd=${encodeURIComponent(keycloakLogoutUrl)}`;
+  // oauth2-proxy already calls BACKEND_LOGOUT_URL with the session's id_token
+  // before clearing its cookie. Redirect to the app login flow afterward so
+  // the browser does not issue a second, stale Keycloak logout request.
+  return '/oauth2/sign_out?rd=%2Foauth2%2Fstart%3Frd%3D%252F';
 }
 
 if (!fs.existsSync(UPLOADS_DIR)) {
