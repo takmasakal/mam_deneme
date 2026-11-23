@@ -266,6 +266,7 @@
   async function api(path, options = {}) {
     const response = await fetch(path, {
       credentials: 'same-origin',
+      cache: 'no-store',
       headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
       ...options
     });
@@ -873,7 +874,25 @@
       updateMediaControls();
       backdrop.querySelector('.v2-editor-close').addEventListener('click', () => close(null));
       backdrop.querySelector('.v2-editor-cancel').addEventListener('click', () => close(null));
-      backdrop.querySelector('.v2-editor-save').addEventListener('click', async (event) => { event.currentTarget.disabled = true; try { const activeTimecode = richArea.querySelector('.v2-editor-inline-tc.active'); if (activeTimecode) seekEditorToTimecode(String(activeTimecode.textContent || '').trim()); syncSource(); status.textContent = `${t('loading')}...`; await onSave(String(area.value || '')); status.textContent = t('content_saved'); } catch (error) { status.textContent = error.message; } finally { event.currentTarget.disabled = false; } });
+      backdrop.querySelector('.v2-editor-save').addEventListener('click', async (event) => {
+        const saveButton = event.currentTarget;
+        saveButton.disabled = true;
+        richArea.contentEditable = 'false';
+        try {
+          const activeTimecode = richArea.querySelector('.v2-editor-inline-tc.active');
+          if (activeTimecode) seekEditorToTimecode(String(activeTimecode.textContent || '').trim());
+          syncSource();
+          const contentSnapshot = String(area.value || '');
+          status.textContent = `${t('loading')}...`;
+          await onSave(contentSnapshot);
+          status.textContent = t('content_saved');
+        } catch (error) {
+          status.textContent = error.message;
+        } finally {
+          richArea.contentEditable = 'true';
+          saveButton.disabled = false;
+        }
+      });
       backdrop.addEventListener('click', (event) => { if (event.target === backdrop) close(null); });
       loadCorrections(); richArea.focus();
     });
