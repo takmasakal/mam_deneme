@@ -77,6 +77,7 @@ const { registerPdfRoutes } = require('./routes/pdf');
 const { registerAssetRoutes } = require('./routes/assets');
 const { registerTextProcessingRoutes } = require('./routes/textProcessing');
 const { registerS3ShareRoutes } = require('./routes/s3Shares');
+const { createIntegrationModule } = require('./integrations');
 const {
   sanitizeFileName,
   getFileExtension,
@@ -7545,6 +7546,14 @@ registerS3ShareRoutes(app, {
   recordAuditEvent
 });
 
+const integrationModule = createIntegrationModule({
+  pool,
+  idFactory: nanoid,
+  resolveEffectivePermissions,
+  recordAuditEvent
+});
+integrationModule.registerRoutes(app);
+
 app.get('/api/collections', async (_req, res) => {
   try {
     const result = await pool.query('SELECT * FROM collections ORDER BY updated_at DESC');
@@ -7643,6 +7652,7 @@ loadTurkishWordSet();
 
 initDb()
   .then(async () => {
+    await integrationModule.ensureSchema();
     await migrateLegacyLearnedCorrectionsIfNeeded();
     await reloadLearnedTurkishCorrectionsFromDb();
     ensureElasticIndex()

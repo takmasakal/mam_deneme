@@ -23,7 +23,7 @@ S3 sağlayıcı ayarları Yönetim > S3 Paylaşımı içindedir. Tam yönetici (
 - `src/services/assetShareService.js`: paylaşım durumları, kaynak storage referansı, imzalı URL, iptal, expiry ve worker job kuyruğu.
 - `src/routes/s3Shares.js`: yönetim ayarları/listesi ve varlık paylaşım API'leri; erişim doğrulaması her istekte sunucuda yapılır.
 - `src/workers/s3ShareWorker.js`: kaynak dosyayı primary storage'dan S3'e kopyalar, süresi dolmuş/iptal edilmiş nesneleri siler ve geçici hataları yeniden dener.
-- `docker-compose.s3-sharing.yml`: ayrı, isteğe bağlı worker container tanımı. Uygulama API'si ve worker aynı Docker secret'ını (`s3_share_credentials_key`) kullanmalıdır.
+- `docker-compose.yml` içindeki `s3-sharing` Compose profili isteğe bağlı worker'ı tanımlar. Compose dosyası her başlatmada yüklü olduğundan worker kapalıyken orphan uyarısı oluşmaz. Uygulama ve worker aynı Docker secret'ını (`s3_share_credentials_key`) kullanmalıdır.
 
 Veritabanında `s3_share_provider_profiles`, `s3_share_settings`, `asset_shares` ve `asset_share_jobs` tabloları kullanılır. Credential değerleri AES-256-GCM ile şifrelenir; anahtar Docker secret dosyasından okunur. Anahtar kaybolursa eski profillerdeki erişim bilgileri çözülemez ve onların S3 nesneleri temizlenemeyebilir. `deploy/init.sh` ve `deploy/mam.sh up` anahtarı ilk çalıştırmada üretip `deploy/secrets/s3_share_credentials_key` altında korur. Dosyayı yedekleyin, repoya eklemeyin ve yenisini üretmeyin.
 
@@ -31,7 +31,7 @@ Veritabanında `s3_share_provider_profiles`, `s3_share_settings`, `asset_shares`
 
 1. `./deploy/mam.sh up` anahtarı ilk çalıştırmada üretir. Başka bir deployment yöntemi kullanıyorsanız 32-byte anahtarı `openssl rand -base64 32` ile üretip `deploy/secrets/s3_share_credentials_key` dosyasına güvenli izinlerle yerleştirin.
 2. Admin ekranından endpoint, region, bucket, erişim anahtarı ve secret girin; önce kaydedip sonra bağlantı testini çalıştırın. Provider değiştirilirken eski provider profilini silmeyin.
-3. Worker'ı uygulamanın ana Compose dosyası ve `docker-compose.s3-sharing.yml` ile başlatın (Belgelik kurulumunda `--env-file deploy/.env.kaisha -f docker-compose.yml -f docker-compose.kaisha.yml` seçeneklerini de kullanın): `docker compose -f docker-compose.yml -f docker-compose.s3-sharing.yml --profile s3-sharing up -d --build s3-share-worker`.
+3. MetMAM'da normal başlatma `docker compose up -d` şeklindedir. S3 paylaşımını açmak için `S3_SHARING_ENABLED=true docker compose --profile s3-sharing up -d --build` komutunu kullanın. Kapatırken `docker compose --profile s3-sharing stop s3-share-worker` ardından `docker compose up -d` çalıştırın. Belgelik'te `./deploy/mam-kaisha.sh up -s3` S3 paylaşımını açar; normal `./deploy/mam-kaisha.sh up` kapatır. Worker servisi ana Compose dosyasında profilli tanımlandığı için her iki modda da orphan uyarısı oluşmaz.
 4. Test varlığı paylaşın; S3'te nesnenin private kaldığını, URL ile indirilebildiğini, iptalden sonra silindiğini ve expiry cleanup'ın çalıştığını doğrulayın.
 
 Belgelik worker Compose tanımı `MAM_DB_*` değişkenlerini, `mam_postgres_password` secret'ını ve `/app/uploads` primary storage mount'ını kullanır. Dağıtım sunucusunda anahtar env/secret değerinin app ve worker'da aynı olduğunu doğrulayın.

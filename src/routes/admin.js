@@ -3656,6 +3656,11 @@ app.patch('/api/admin/user-permissions/:username', async (req, res) => {
     }
 
     const current = await getUserPermissionsSettings();
+    const savedUsers = current?.users && typeof current.users === 'object' && !Array.isArray(current.users) ? current.users : {};
+    const legacyUsers = Object.fromEntries(
+      Object.entries(current || {}).filter(([key]) => !['users', 'groups'].includes(String(key || '').trim()))
+    );
+    const previousEntry = normalizePermissionEntry({ ...legacyUsers, ...savedUsers }[username], []);
     const requestedPermissionKeys = Array.isArray(req.body?.permissionKeys)
       ? req.body.permissionKeys.filter((key) => PERMISSION_KEYS.includes(String(key || '').trim()))
       : null;
@@ -3677,11 +3682,7 @@ app.patch('/api/admin/user-permissions/:username', async (req, res) => {
       },
       []
     );
-    const savedUsers = current?.users && typeof current.users === 'object' && !Array.isArray(current.users) ? current.users : {};
     const savedGroups = current?.groups && typeof current.groups === 'object' && !Array.isArray(current.groups) ? current.groups : {};
-    const legacyUsers = Object.fromEntries(
-      Object.entries(current || {}).filter(([key]) => !['users', 'groups'].includes(String(key || '').trim()))
-    );
     const next = {
       users: {
         ...legacyUsers,
@@ -3725,6 +3726,8 @@ app.patch('/api/admin/group-permissions/:groupName', async (req, res) => {
       return res.status(404).json({ error: 'Group not found' });
     }
     const current = await getUserPermissionsSettings();
+    const savedGroups = current?.groups && typeof current.groups === 'object' && !Array.isArray(current.groups) ? current.groups : {};
+    const previousEntry = normalizePermissionEntry(savedGroups[groupName], []);
     const requestedPermissionKeys = Array.isArray(req.body?.permissionKeys)
       ? req.body.permissionKeys.filter((key) => PERMISSION_KEYS.includes(String(key || '').trim()))
       : null;
@@ -3743,7 +3746,6 @@ app.patch('/api/admin/group-permissions/:groupName', async (req, res) => {
       []
     );
     const savedUsers = current?.users && typeof current.users === 'object' && !Array.isArray(current.users) ? current.users : {};
-    const savedGroups = current?.groups && typeof current.groups === 'object' && !Array.isArray(current.groups) ? current.groups : {};
     const legacyUsers = Object.fromEntries(
       Object.entries(current || {}).filter(([key]) => !['users', 'groups'].includes(String(key || '').trim()))
     );

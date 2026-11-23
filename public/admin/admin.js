@@ -45,7 +45,7 @@
   };
   const v2Translations = {
     en: {
-      system_health: 'System Health', runtime_diagnostics: 'Diagnostics', audit_history: 'Audit History', s3_sharing: 'S3 Sharing',
+      system_health: 'System Health', runtime_diagnostics: 'Diagnostics', audit_history: 'Audit History', s3_sharing: 'S3 Sharing', integrations: 'Integrations', integrations_page_subtitle: 'External systems, access rules, and connection status',
       s3_sharing_subtitle: 'Temporary share links for assets you can view.', s3_provider_settings: 'Provider settings', s3_provider_description: 'Configure the object storage used for temporary share links.', active_shares: 'Active and recent shares',
       s3_endpoint: 'Endpoint', s3_region: 'Region', s3_bucket: 'Bucket', s3_access_key: 'Access key ID', s3_secret_key: 'Secret access key',
       s3_default_expiry: 'Default expiry (days)', s3_max_expiry: 'Maximum expiry (days)', s3_path_style: 'Path-style requests (MinIO)',
@@ -97,7 +97,7 @@
       learned_none: 'No learned correction yet.', page_info: 'Page {page} / {pages} ({total})'
     },
     tr: {
-      system_health: 'Sistem Sağlığı', runtime_diagnostics: 'Tanılama', audit_history: 'İşlem Geçmişi', s3_sharing: 'S3 Paylaşımı',
+      system_health: 'Sistem Sağlığı', runtime_diagnostics: 'Tanılama', audit_history: 'İşlem Geçmişi', s3_sharing: 'S3 Paylaşımı', integrations: 'Entegrasyonlar', integrations_page_subtitle: 'Harici sistemler, erişim kuralları ve bağlantı durumu',
       s3_sharing_subtitle: 'Görüntüleyebildiğiniz varlıklar için geçici paylaşım bağlantıları.', s3_provider_settings: 'Sağlayıcı ayarları', s3_provider_description: 'Geçici paylaşım bağlantıları için kullanılan nesne depolama alanını yapılandırın.', active_shares: 'Etkin ve son paylaşımlar',
       s3_endpoint: 'Uç nokta', s3_region: 'Bölge', s3_bucket: 'Bucket', s3_access_key: 'Access key ID', s3_secret_key: 'Secret access key',
       s3_default_expiry: 'Varsayılan süre (gün)', s3_max_expiry: 'En uzun süre (gün)', s3_path_style: 'Path-style istekler (MinIO)',
@@ -325,8 +325,8 @@
     });
     document.querySelectorAll('[data-v2-placeholder]').forEach((element) => { element.placeholder = t(element.dataset.v2Placeholder); });
     const view = getActiveView();
-    const titleKey = view === 'diagnostics' ? 'runtime_diagnostics' : view === 'audit' ? 'audit_history' : view === 'asset-rights' ? 'asset_rights' : view === 'metadata' ? 'metadata_generation' : view === 'settings' ? 'settings' : view === 's3-sharing' ? 's3_sharing' : 'system_health';
-    const subtitleKey = view === 'diagnostics' ? 'diagnostics_page_subtitle' : view === 'audit' ? 'audit_page_subtitle' : view === 'asset-rights' ? 'rights_page_subtitle' : view === 'metadata' ? 'metadata_page_subtitle' : view === 'settings' ? 'settings_page_subtitle' : view === 's3-sharing' ? 's3_sharing_subtitle' : 'health_page_subtitle';
+    const titleKey = view === 'integrations' ? 'integrations' : view === 'diagnostics' ? 'runtime_diagnostics' : view === 'audit' ? 'audit_history' : view === 'asset-rights' ? 'asset_rights' : view === 'metadata' ? 'metadata_generation' : view === 'settings' ? 'settings' : view === 's3-sharing' ? 's3_sharing' : 'system_health';
+    const subtitleKey = view === 'integrations' ? 'integrations_page_subtitle' : view === 'diagnostics' ? 'diagnostics_page_subtitle' : view === 'audit' ? 'audit_page_subtitle' : view === 'asset-rights' ? 'rights_page_subtitle' : view === 'metadata' ? 'metadata_page_subtitle' : view === 'settings' ? 'settings_page_subtitle' : view === 's3-sharing' ? 's3_sharing_subtitle' : 'health_page_subtitle';
     byId('v2PageTitle').textContent = t(titleKey);
     byId('v2PageSubtitle').textContent = t(subtitleKey);
     document.title = `MetMAM Admin — ${byId('v2PageTitle').textContent}`;
@@ -344,7 +344,8 @@
     if (adminPermissions.canAccessAssetRightsAdmin || canUseFullAdmin()) allowed.push('asset-rights');
     if (adminPermissions.canAccessMetadataAdmin || canUseFullAdmin()) allowed.push('metadata');
     if (adminPermissions.canAccessTextAdmin || canUseFullAdmin()) allowed.push('settings');
-    if (adminPermissions.canAccessS3Sharing || canUseFullAdmin()) allowed.push('s3-sharing');
+    if (adminPermissions.s3SharingEnabled && (adminPermissions.canAccessS3Sharing || canUseFullAdmin())) allowed.push('s3-sharing');
+    if (adminPermissions.isSuperAdmin) allowed.push('integrations');
     return allowed;
   }
 

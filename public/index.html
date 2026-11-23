@@ -20,13 +20,13 @@
         }
       })();
     </script>
-    <link rel="stylesheet" href="/styles.css?v=20261120-audio-browser-tabs-6" />
+    <link rel="stylesheet" href="/styles.css?v=20261123-integration-detail-panel-color-1" />
   </head>
   <body>
     <main class="layout">
       <section class="panel" id="panelIngest">
         <div class="top-row">
-          <h1 class="app-brand" aria-label="MetMAM"><span class="metmam-prefix">Met</span><span class="metmam-suffix">MAM</span></h1>
+          <h1 class="app-brand" aria-label="MetMAM"><button id="appBrandButton" class="app-brand-trigger" type="button" disabled aria-expanded="false" aria-controls="integrationNavPane"><span class="metmam-prefix">Met</span><span class="metmam-suffix">MAM</span></button></h1>
           <div class="top-controls">
             <div class="user-box">
               <span class="user-box-label" data-i18n="current_user">Current User</span>
@@ -56,6 +56,10 @@
             </label>
           </div>
         </div>
+
+        <section id="integrationNavPane" class="integration-pane-view integration-nav-pane" hidden aria-label="Connections">
+          <div id="integrationSourceCards" class="integration-source-list"></div>
+        </section>
 
         <div class="ingest-panel-card">
           <form id="searchForm" class="stack search">
@@ -285,6 +289,10 @@
             <button type="button" id="assetViewListBtn" class="asset-view-btn asset-view-btn-list" aria-label="List view" title="List view"></button>
           </div>
         </div>
+        <section id="integrationResultsPane" class="integration-pane-view integration-results-pane" hidden aria-labelledby="integrationResultsTitle">
+          <header class="integration-pane-heading"><h2 id="integrationResultsTitle">Connections</h2><p id="integrationResultsSubtitle"></p></header>
+          <div id="integrationResultsBody" class="integration-results-body" aria-live="polite"></div>
+        </section>
         <div id="assetGrid" class="asset-grid"></div>
       </section>
 
@@ -302,6 +310,10 @@
             <button id="closeDetailBtn" class="close-detail-btn" type="button" aria-label="Close detail panel">×</button>
           </div>
         </div>
+        <section id="integrationDetailsPane" class="integration-pane-view integration-details-pane" hidden aria-labelledby="integrationDetailsTitle">
+          <header class="integration-pane-heading"><h2 id="integrationDetailsTitle">Details</h2><p id="integrationDetailsSubtitle"></p></header>
+          <div id="integrationDetailsBody" class="integration-details-body" aria-live="polite"></div>
+        </section>
         <div id="assetDetail" class="empty" data-i18n="select_asset">Select an asset.</div>
       </section>
     </main>
@@ -333,5 +345,6 @@
     <script src="/main-advanced-search.js?v=20260927-saved-search-load-state-1"></script>
     <script src="/main-bootstrap.js?v=20260728-bootstrap-1"></script>
     <script src="/main.js?v=20261120-audio-sub-label"></script>
+    <script src="/main-integrations.js?v=20261123-eradio-audio-only-1"></script>
   </body>
 </html>

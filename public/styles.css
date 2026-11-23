@@ -9,6 +9,7 @@
 @import url('/styles/main-light-controls.css?v=20261117-photo-ocr-style');
 @import url('/styles/main-light-video-tools.css?v=20261120-audio-browser-tabs-6');
 @import url('/styles/main-07.css?v=20261120-audio-browser-tabs-6');
+@import url('/styles/main-integrations.css?v=20261123-integration-detail-panel-color-1');
 
 .image-viewer-resizable {
   position: relative;

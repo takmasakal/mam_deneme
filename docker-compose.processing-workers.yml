@@ -21,6 +21,9 @@ services:
 
   ai-operations-worker:
     profiles: [processing-workers]
+    depends_on:
+      postgres:
+        condition: service_healthy
     build:
       context: .
       dockerfile: Dockerfile
