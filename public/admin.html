@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Belgelik Admin — System Health</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/admin/admin.css?v=20261120-kaisha-ocr-audio-1" />
+    <link rel="stylesheet" href="/admin/admin.css?v=20261123-integration-panel-1" />
   </head>
   <body class="admin-page admin-access-pending">
     <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -24,6 +24,7 @@
           <a data-v2-view-link="s3-sharing" href="/admin?view=s3-sharing" hidden><span class="nav-icon" aria-hidden="true">↗</span><span data-v2-i18n="s3_sharing">S3 Sharing</span></a>
           <a data-v2-view-link="asset-rights" href="/admin?view=asset-rights"><span class="nav-icon" aria-hidden="true">◇</span><span data-v2-i18n="asset_rights">Asset Rights</span></a>
           <a data-v2-view-link="metadata" href="/admin?view=metadata"><span class="nav-icon" aria-hidden="true">✣</span><span data-v2-i18n="metadata_generation">Metadata Generation</span></a>
+          <a data-v2-view-link="integrations" href="/admin?view=integrations" hidden><span class="nav-icon" aria-hidden="true">⌘</span><span data-v2-i18n="integrations">Integrations</span></a>
           <a data-v2-view-link="settings" href="/admin?view=settings"><span class="nav-icon" aria-hidden="true">⚙</span><span data-v2-i18n="settings">Settings</span></a>
         </nav>
 
@@ -163,6 +164,21 @@
             <section class="metadata-generation-tool"><h3 data-v2-i18n="metadata_generate_later">Generate metadata later</h3><div class="metadata-generation-row"><label><span data-v2-i18n="proxy_tool_asset_name">Asset Name</span><input id="v2MetadataAssetName" autocomplete="off" data-v2-placeholder="proxy_tool_asset_name_ph" placeholder="Type asset name" /></label><button id="v2GenerateMetadata" class="metadata-outline-button" type="button" data-v2-i18n="metadata_generate_now">Generate Metadata</button></div><div id="v2MetadataSuggestions" class="settings-suggestions" hidden></div><div id="v2MetadataMessage" class="inline-message" role="status"></div></section>
           </section>
 
+          <section class="integrations-view" data-v2-view="integrations" hidden>
+            <section class="v2-panel">
+              <div class="settings-section-heading integration-overview-head">
+                <h2 data-integration-i18n="connections">Bağlantılar</h2>
+                <div class="integration-heading-actions">
+                  <label class="settings-toggle integration-global-toggle"><input id="integrationGlobalEnabled" type="checkbox" /><span data-integration-i18n="global_enable">Global olarak etkinleştir</span></label>
+                  <button id="addIntegrationBtn" class="primary-link button-reset" type="button" data-integration-i18n="add_integration">+ Entegrasyon ekle</button>
+                </div>
+              </div>
+              <div id="integrationEditor" hidden></div>
+              <div id="integrationCards" class="integration-cards"></div>
+              <div id="integrationMessage" class="inline-message" role="status"></div>
+            </section>
+          </section>
+
           <section class="settings-view v2-panel" data-v2-view="settings" hidden>
             <nav class="settings-tabs" id="settingsTabs" aria-label="Settings sections">
               <button class="is-active" type="button" data-settings-tab="general" data-v2-i18n="settings_sub_general">General</button><button type="button" data-settings-tab="proxy" data-v2-i18n="settings_sub_proxy">Proxy</button><button type="button" data-settings-tab="ocr" data-v2-i18n="settings_sub_ocr">OCR</button><button type="button" data-settings-tab="subtitle" data-v2-i18n="settings_sub_subtitle">Subtitle</button><button type="button" data-settings-tab="backup" data-v2-i18n="settings_sub_backup">Backup</button><button type="button" data-settings-tab="users" data-v2-i18n="settings_sub_users">Users</button>
@@ -191,6 +207,7 @@
     <script src="/session-expiry.js?v=20260714-session-expiry-3"></script>
     <script src="/admin-system-health.js?v=20261019-server-resources-2"></script>
     <script src="/admin-records.js?v=20261018-content-status-1"></script>
-    <script src="/admin/admin.js?v=20261120-kaisha-ocr-audio-1"></script>
+    <script src="/admin/admin.js?v=20261123-integration-panel-1"></script>
+    <script src="/admin/admin-integrations.js?v=20261123-integration-panel-1"></script>
   </body>
 </html>

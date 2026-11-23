@@ -10,6 +10,7 @@
 @import url('/styles/main-light-video-tools.css?v=20261117-media-tools-layout');
 @import url('/styles/main-07.css?v=20261120-photo-ocr-light');
 @import url('/styles/main-light-belgelik.css?v=20260927-media-hit-geometry-1');
+@import url('/styles/main-integrations.css?v=20261123-integration-detail-panel-color-1');
 
 /* Keep Belgelik search previews in the form flow so they cannot cover actions. */
 #panelIngest #searchForm #searchSuggestList.search-suggest,

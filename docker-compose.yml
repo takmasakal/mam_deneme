@@ -73,6 +73,8 @@ services:
       ELASTIC_URL: http://elasticsearch:9200
       ELASTIC_INDEX: mam_assets
       PORT: 3000
+      # Temporary UI preview; set MAM_INTEGRATION_PREVIEW_MODE=false when provider settings are ready.
+      MAM_INTEGRATION_PREVIEW_MODE: ${MAM_INTEGRATION_PREVIEW_MODE:-true}
       TZ: ${TZ:-Europe/Istanbul}
       JSON_BODY_LIMIT: ${JSON_BODY_LIMIT:-1500mb}
       MAM_OFFLINE_MODE: ${MAM_OFFLINE_MODE:-true}

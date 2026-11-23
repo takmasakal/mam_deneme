@@ -54,6 +54,7 @@ const PERMISSION_DEFINITIONS = [
 const PERMISSION_KEYS = PERMISSION_DEFINITIONS.map((item) => item.key);
 const PRINCIPAL_PERMISSION_MAP = {
   superadmin: PERMISSION_KEYS,
+  'mam-super-admin': PERMISSION_KEYS,
   'super admin': PERMISSION_KEYS,
   'super-admin': PERMISSION_KEYS,
   super_admin: PERMISSION_KEYS,
