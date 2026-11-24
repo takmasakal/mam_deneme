@@ -178,7 +178,7 @@ function createIntegrationService({ pool, idFactory, providers = [], fallbackPro
 
     return all.filter(isAvailable).map((item) => {
       const kind = integrationKind(item);
-      const displayName = kind === 'sas' ? 'SAS' : kind === 'radio' ? 'E-Radyo' : (item.localizedNames?.tr || item.name);
+  const displayName = kind === 'sas' ? 'SAS' : kind === 'radio' ? 'e-Radyo' : (item.localizedNames?.tr || item.name);
       return {
         id: item.id,
         type: item.type,
