@@ -18,7 +18,7 @@
 
   const copy = {
     en: {
-      connections: 'Connections', chooseConnection: 'Select an available connection.', sasContext: 'SAS preview selected · MetMAM search and upload tools remain available below.', radioContext: 'E-Radyo preview selected · MetMAM search and upload tools remain available below.', preview: 'Preview', connected: 'Connected',
+      connections: 'Connections', chooseConnection: 'Select an available connection.', sasContext: 'SAS preview selected · MetMAM search and upload tools remain available below.', radioContext: 'e-Radyo preview selected · MetMAM search and upload tools remain available below.', preview: 'Preview', connected: 'Connected',
       sasDescription: 'SAS catalog', radioDescription: 'Radio programmes · Audio only', allTypes: 'Video · Audio · Document · Photo · Other', audioOnly: 'Audio only',
       openSas: 'Open SAS catalog', openRadio: 'Browse radio programmes',
       sasTitle: 'SAS catalog', radioTitle: 'Radio programmes', sasResultsSubtitle: 'Media records available to your account', radioResultsSubtitle: 'Audio programmes available to your account',
@@ -29,7 +29,7 @@
       loadError: 'Connections could not be loaded.', refresh: 'Refresh', closeConnections: 'Return to MetMAM', openConnections: 'Open connections'
     },
     tr: {
-      connections: 'Bağlantılar', chooseConnection: 'Kullanılabilir bir bağlantı seçin.', sasContext: 'SAS önizlemesi seçili · MetMAM arama ve yükleme alanları aşağıda kullanılabilir.', radioContext: 'E-Radyo önizlemesi seçili · MetMAM arama ve yükleme alanları aşağıda kullanılabilir.', preview: 'Önizleme', connected: 'Bağlı',
+      connections: 'Bağlantılar', chooseConnection: 'Kullanılabilir bir bağlantı seçin.', sasContext: 'SAS önizlemesi seçili · MetMAM arama ve yükleme alanları aşağıda kullanılabilir.', radioContext: 'e-Radyo önizlemesi seçili · MetMAM arama ve yükleme alanları aşağıda kullanılabilir.', preview: 'Önizleme', connected: 'Bağlı',
       sasDescription: 'SAS kataloğu', radioDescription: 'Radyo programları · Yalnızca ses', allTypes: 'Video · Ses · Doküman · Fotoğraf · Diğer', audioOnly: 'Yalnızca ses',
       openSas: 'SAS kataloğunu aç', openRadio: 'Radyo programlarını görüntüle',
       sasTitle: 'SAS kataloğu', radioTitle: 'Radyo programları', sasResultsSubtitle: 'Hesabınızda kullanılabilen medya kayıtları', radioResultsSubtitle: 'Hesabınızda kullanılabilen ses programları',
@@ -58,7 +58,7 @@
     if (/e-radyo|e-radio|radio|radyo|midas/.test(identity)) return 'radio';
     return 'generic';
   };
-  const labelOf = (item) => kindOf(item) === 'sas' ? 'SAS' : kindOf(item) === 'radio' ? 'E-Radyo' : (item.displayName || item.name || item.type || 'Connection');
+  const labelOf = (item) => kindOf(item) === 'sas' ? 'SAS' : kindOf(item) === 'radio' ? 'e-Radyo' : (item.displayName || item.name || item.type || 'Connection');
   const sortIntegrations = (items) => [...items].sort((a, b) => {
     const order = { sas: 0, radio: 1, generic: 2 };
     return (order[kindOf(a)] ?? 2) - (order[kindOf(b)] ?? 2) || labelOf(a).localeCompare(labelOf(b));

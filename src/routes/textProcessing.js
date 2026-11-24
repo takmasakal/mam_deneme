@@ -869,8 +869,8 @@ function registerTextProcessingRoutes(app, deps) {
         videoOcrItems: items
       };
       const updated = await pool.query(
-        'UPDATE assets SET dc_metadata = $2::jsonb, updated_at = $3 WHERE id = $1 RETURNING *',
-        [req.params.id, JSON.stringify(updatedDc), new Date().toISOString()]
+        'UPDATE assets SET dc_metadata = $2::jsonb WHERE id = $1 RETURNING *',
+        [req.params.id, JSON.stringify(updatedDc)]
       );
       return res.json({ ok: true, asset: mapAssetRow(updated.rows[0]) });
     } catch (error) {
@@ -1043,12 +1043,11 @@ function registerTextProcessingRoutes(app, deps) {
       const updatedResult = await pool.query(
         `
           UPDATE assets
-          SET dc_metadata = $2::jsonb,
-              updated_at = $3
+          SET dc_metadata = $2::jsonb
           WHERE id = $1
           RETURNING *
         `,
-        [req.params.id, JSON.stringify(updatedDc), new Date().toISOString()]
+        [req.params.id, JSON.stringify(updatedDc)]
       );
       const updatedRow = updatedResult.rows[0];
       // Activating or renaming a track does not change its indexed language.
