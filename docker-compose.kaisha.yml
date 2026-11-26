@@ -44,9 +44,6 @@ services:
   keycloak:
     container_name: kaisha-keycloak
     pull_policy: missing
-    environment:
-      TZ: Europe/Istanbul
-      JAVA_OPTS_APPEND: -Duser.timezone=Europe/Istanbul
     command:
       - start
       - --http-port=8080
@@ -55,6 +52,8 @@ services:
       - --spi-theme-cache-templates=false
       - --spi-theme-static-max-age=-1
     environment:
+      TZ: Europe/Istanbul
+      JAVA_OPTS_APPEND: -Duser.timezone=Europe/Istanbul
       KC_HOSTNAME: ${PUBLIC_KEYCLOAK_HOST}
       KC_HOSTNAME_STRICT: ${KC_HOSTNAME_STRICT:-true}
       KC_PROXY_HEADERS: xforwarded
