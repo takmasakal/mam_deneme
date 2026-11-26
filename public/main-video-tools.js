@@ -1394,21 +1394,17 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       alert(t('subtitle_name'));
       return;
     }
-    const lang = getLang();
-    if (!isValidLang(lang)) {
-      alert(t('subtitle_language_code_required'));
-      langCodeInput?.focus();
-      return;
-    }
     setBusy(true);
     try {
       const result = await api(`/api/assets/${asset.id}/subtitles`, {
         method: 'PATCH',
-        body: JSON.stringify({ subtitleUrl: asset.subtitleUrl, label: nextLabel, lang })
+        // Renaming only changes the display label. Do not send the language
+        // currently selected for generation/import; it may belong to another track.
+        body: JSON.stringify({ subtitleUrl: asset.subtitleUrl, label: nextLabel })
       });
       applyAssetFromApi(result.asset);
       if (!asset.subtitleUrl) asset.subtitleUrl = result.subtitleUrl;
-      if (!asset.subtitleLang) asset.subtitleLang = result.subtitleLang || lang;
+      if (!asset.subtitleLang) asset.subtitleLang = result.subtitleLang || 'tr';
       if (!asset.subtitleLabel) asset.subtitleLabel = result.subtitleLabel || nextLabel;
       applyTrack(asset.subtitleUrl, asset.subtitleLang, asset.subtitleLabel);
       renderSubtitleItems();
