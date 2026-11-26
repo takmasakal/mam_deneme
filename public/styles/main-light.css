@@ -615,7 +615,7 @@ html[data-theme="light"] .search-clear-btn,
 html[data-theme="light"] .asset-view-btn,
 html[data-theme="light"] .panel-action-btn,
 html[data-theme="light"] #panelVideoToolsBtn {
-  border-radius: 999px;
+  border-radius: 10px;
 }
 
 html[data-theme="light"] #panelVideoToolsBtn,
@@ -674,7 +674,7 @@ html[data-theme="light"] .metadata-input,
 html[data-theme="light"] .metadata-textarea,
 html[data-theme="light"] .form-control {
   min-height: 42px;
-  border-radius: 15px;
+  border-radius: 10px;
   border: 1px solid #d4dae4;
   background: #ffffff;
   color: #182133;
@@ -683,7 +683,7 @@ html[data-theme="light"] .form-control {
 
 html[data-theme="light"] textarea,
 html[data-theme="light"] .metadata-textarea {
-  border-radius: 18px;
+  border-radius: 10px;
 }
 
 html[data-theme="light"] input::placeholder,
@@ -699,7 +699,7 @@ html[data-theme="light"] .lang-box select,
 html[data-theme="light"] .page-size-select,
 html[data-theme="light"] .sort-select {
   min-height: 42px;
-  border-radius: 14px;
+  border-radius: 10px;
   background-color: #ffffff;
   color: #424b5d;
   border-color: #d4dae4;
@@ -722,7 +722,7 @@ html[data-theme="light"] .attachment-actions button,
 html[data-theme="light"] .pager button,
 html[data-theme="light"] .pagination button,
 html[data-theme="light"] .timecode-bar button {
-  border-radius: 999px;
+  border-radius: 10px;
   border: 1px solid #d7dce5;
   background: #ffffff;
   color: #5d6678;
@@ -2181,4 +2181,9 @@ html[data-theme="light"] body #panelIngest .user-box button#currentUserBtn {
   min-height: 0 !important;
   height: auto !important;
   box-shadow: none !important;
+}
+
+/* Keep compact icon controls circular, matching their dark-mode geometry. */
+html[data-theme="light"] .panel-icon-btn {
+  border-radius: 999px !important;
 }
