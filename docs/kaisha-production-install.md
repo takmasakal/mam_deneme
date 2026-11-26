@@ -316,6 +316,8 @@ Log:
 ./deploy/mam-kaisha.sh logs keycloak
 ```
 
+Keycloak ve OAuth2 Proxy mesajlarının saatleri `Europe/Istanbul` olarak ayarlanır. Docker'ın `--timestamps` seçeneğiyle eklediği satır başı zaman damgası ise daima UTC (`Z`) kalır; saatleri karşılaştırırken bunu dikkate alın. Yerel saatli servis mesajlarını tek başına görmek için yukarıdaki `logs` komutlarını `--timestamps` eklemeden kullanın.
+
 Health:
 
 ```bash
