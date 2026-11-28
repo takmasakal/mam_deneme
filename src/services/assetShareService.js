@@ -121,6 +121,29 @@ function createAssetShareService({ pool, settingsService, processingStorage } = 
     }
   }
 
+  async function removeAdminSharesInRange({ where, values }, batchId, client) {
+    const result = await client.query(
+      `WITH removed AS (
+         UPDATE asset_shares s
+         SET admin_removed_at = NOW(),
+             revoked_at = COALESCE(s.revoked_at, NOW()),
+             status = CASE WHEN s.status IN ('deleted', 'expired') THEN s.status ELSE 'deleting' END
+         FROM assets WHERE assets.id = s.asset_id AND ${where}
+         RETURNING s.share_id, s.status
+       ), cleanup_jobs AS (
+         INSERT INTO asset_share_jobs (job_id, share_id, action)
+         SELECT $${values.length + 1} || ':' || share_id, share_id, 'delete'
+         FROM removed WHERE status = 'deleting'
+         ON CONFLICT (share_id, action) DO UPDATE
+         SET status = 'queued', attempts = 0, run_after = NOW(), updated_at = NOW()
+         WHERE asset_share_jobs.status = 'failed'
+       )
+       SELECT COUNT(*)::int AS count FROM removed`,
+      [...values, batchId]
+    );
+    return result.rows[0].count;
+  }
+
   async function listShares({ assetId = '', createdBy = '', limit = 100 } = {}) {
     const values = [];
     const where = [];
@@ -142,10 +165,14 @@ function createAssetShareService({ pool, settingsService, processingStorage } = 
   async function claimNextJob(leaseSeconds = 120) {
     const result = await pool.query(
       `WITH candidate AS (
-         SELECT job_id FROM asset_share_jobs
-         WHERE (status = 'queued' AND run_after <= NOW())
-            OR (status = 'running' AND lease_until < NOW())
-         ORDER BY created_at ASC FOR UPDATE SKIP LOCKED LIMIT 1
+         SELECT j.job_id FROM asset_share_jobs j
+         WHERE ((j.status = 'queued' AND j.run_after <= NOW())
+            OR (j.status = 'running' AND j.lease_until < NOW()))
+           AND (j.action <> 'delete' OR NOT EXISTS (
+             SELECT 1 FROM asset_share_jobs upload
+             WHERE upload.share_id = j.share_id AND upload.action = 'upload' AND upload.status = 'running'
+           ))
+         ORDER BY j.created_at ASC FOR UPDATE SKIP LOCKED LIMIT 1
        )
        UPDATE asset_share_jobs j SET status = 'running', attempts = attempts + 1,
          lease_until = NOW() + ($1::int * INTERVAL '1 second'), updated_at = NOW()
@@ -190,7 +217,7 @@ function createAssetShareService({ pool, settingsService, processingStorage } = 
       [job.job_id, terminal ? 'failed' : 'queued', delaySeconds, message]
     );
     if (terminal && job.action === 'upload') {
-      await pool.query(`UPDATE asset_shares SET status = 'failed', last_error = $2 WHERE share_id = $1`, [job.share_id, message]);
+      await pool.query(`UPDATE asset_shares SET status = 'failed', last_error = $2 WHERE share_id = $1 AND revoked_at IS NULL`, [job.share_id, message]);
     }
   }
 
@@ -228,7 +255,7 @@ function createAssetShareService({ pool, settingsService, processingStorage } = 
     }
   }
 
-  return Object.freeze({ createShare, createReadUrl, revokeShare, revokeSharesForAsset, listShares, claimNextJob, enqueueExpiredShares, processJob, markJobComplete, markJobFailed });
+  return Object.freeze({ createShare, createReadUrl, revokeShare, revokeSharesForAsset, removeAdminSharesInRange, listShares, claimNextJob, enqueueExpiredShares, processJob, markJobComplete, markJobFailed });
 }
 
 module.exports = { createAssetShareService };

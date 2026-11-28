@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Belgelik Admin — System Health</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/admin/admin.css?v=20261123-integration-panel-1" />
+    <link rel="stylesheet" href="/admin/admin.css?v=20261128-s3-share-history" />
   </head>
   <body class="admin-page admin-access-pending">
     <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -101,7 +101,7 @@
             <section class="v2-panel">
               <form id="auditFiltersForm" class="audit-toolbar">
                 <label><span data-v2-i18n="actor">Actor</span><input id="auditActorInput" type="search" autocomplete="off" /></label>
-                <label><span data-v2-i18n="action">Action</span><select id="auditActionSelect"><option value="" data-v2-i18n="all_actions">All actions</option><option value="asset.uploaded" data-v2-i18n="asset_uploaded">Asset uploaded</option><option value="asset.created" data-v2-i18n="asset_created">Asset created</option><option value="asset.updated" data-v2-i18n="asset_updated">Asset updated</option><option value="asset.trashed" data-v2-i18n="asset_trashed">Moved to trash</option><option value="asset.restored" data-v2-i18n="asset_restored">Asset restored</option><option value="asset.deleted" data-v2-i18n="asset_deleted">Permanently deleted</option><option value="asset.downloaded" data-v2-i18n="asset_downloaded">Asset downloaded</option></select></label>
+                <label><span data-v2-i18n="action">Action</span><select id="auditActionSelect"><option value="" data-v2-i18n="all_actions">All actions</option><option value="asset.uploaded" data-v2-i18n="asset_uploaded">Asset uploaded</option><option value="asset.created" data-v2-i18n="asset_created">Asset created</option><option value="asset.updated" data-v2-i18n="asset_updated">Asset updated</option><option value="asset.trashed" data-v2-i18n="asset_trashed">Moved to trash</option><option value="asset.restored" data-v2-i18n="asset_restored">Asset restored</option><option value="asset.deleted" data-v2-i18n="asset_deleted">Permanently deleted</option><option value="asset.downloaded" data-v2-i18n="asset_downloaded">Asset downloaded</option><option value="s3_sharing.exported" data-v2-i18n="s3_sharing_exported">S3 shares exported</option><option value="s3_sharing.range_deleted" data-v2-i18n="s3_sharing_range_deleted">S3 shares removed by date</option></select></label>
                 <label class="audit-asset-field"><span data-v2-i18n="asset">Asset</span><input id="auditTargetInput" type="search" autocomplete="off" /><div id="auditTargetSuggestions" class="v2-suggestions" hidden></div></label>
                 <label><span data-v2-i18n="from_date">From</span><input id="auditFromInput" type="date" /></label>
                 <label><span data-v2-i18n="to_date">To</span><input id="auditToInput" type="date" /></label>
@@ -134,7 +134,21 @@
             </section>
             <section class="settings-record-section">
               <div class="settings-section-heading"><h2 data-v2-i18n="active_shares">Active and recent shares</h2><button id="s3ShareRefresh" class="secondary-button" type="button" data-v2-i18n="refresh">Refresh</button></div>
+              <form id="s3ShareFilters" class="audit-toolbar" aria-describedby="s3ShareDateHelp">
+                <label><span data-v2-i18n="from_date">From</span><input id="s3ShareFrom" type="date" required /></label>
+                <label><span data-v2-i18n="to_date">To</span><input id="s3ShareTo" type="date" required /></label>
+                <div class="audit-actions">
+                  <button class="secondary-button" type="submit" data-v2-i18n="filter">Filter</button>
+                  <button id="s3ShareExport" class="secondary-button" type="button" data-v2-i18n="export_csv">Export CSV</button>
+                  <button id="s3ShareCleanup" class="danger" type="button" data-v2-i18n="delete_range" hidden>Delete Range</button>
+                </div>
+              </form>
+              <p id="s3ShareDateHelp" class="settings-help" data-v2-i18n="s3_share_date_help">Share creation date (Istanbul time)</p>
               <div id="s3ShareRows" class="settings-records"></div>
+              <div class="v2-pager">
+                <button id="s3SharePrev" class="secondary-button" type="button" data-v2-i18n="previous" disabled>Previous</button>
+                <button id="s3ShareNext" class="secondary-button" type="button" data-v2-i18n="next" disabled>Next</button>
+              </div>
               <div id="s3ShareMessage" class="inline-message" role="status"></div>
             </section>
           </section>
@@ -207,7 +221,7 @@
     <script src="/session-expiry.js?v=20260714-session-expiry-3"></script>
     <script src="/admin-system-health.js?v=20261019-server-resources-2"></script>
     <script src="/admin-records.js?v=20261018-content-status-1"></script>
-    <script src="/admin/admin.js?v=20261123-integration-panel-1"></script>
+    <script src="/admin/admin.js?v=20261128-s3-share-history"></script>
     <script src="/admin/admin-integrations.js?v=20261123-integration-panel-1"></script>
   </body>
 </html>
