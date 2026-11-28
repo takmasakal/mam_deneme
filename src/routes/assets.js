@@ -500,17 +500,18 @@ function registerAssetRoutes(app, deps) {
         baseValues.push(type.toLowerCase());
         baseWhere.push(`LOWER(type) = $${baseValues.length}`);
       }
+      const assetCreatedDateExpression = 'COALESCE((SELECT version_date.created_at FROM asset_versions version_date WHERE version_date.asset_id = assets.id AND version_date.version_id = assets.default_version_id LIMIT 1), assets.created_at)';
       if (dateRange.from) {
         baseValues.push(dateRange.from);
         const dateExpression = dateField === 'created'
-          ? 'COALESCE((SELECT version_date.created_at FROM asset_versions version_date WHERE version_date.asset_id = assets.id AND version_date.version_id = assets.default_version_id LIMIT 1), assets.created_at)'
+          ? assetCreatedDateExpression
           : 'assets.updated_at';
         baseWhere.push(`${dateExpression} >= $${baseValues.length}`);
       }
       if (dateRange.to) {
         baseValues.push(dateRange.to);
         const dateExpression = dateField === 'created'
-          ? 'COALESCE((SELECT version_date.created_at FROM asset_versions version_date WHERE version_date.asset_id = assets.id AND version_date.version_id = assets.default_version_id LIMIT 1), assets.created_at)'
+          ? assetCreatedDateExpression
           : 'assets.updated_at';
         baseWhere.push(`${dateExpression} <= $${baseValues.length}`);
       }
@@ -665,6 +666,7 @@ function registerAssetRoutes(app, deps) {
         const sql = `
           SELECT
             assets.*,
+            ${assetCreatedDateExpression} AS asset_sort_created_at,
             (SELECT snapshot_source_path FROM asset_versions v WHERE v.asset_id = assets.id AND v.version_id = assets.default_version_id LIMIT 1) AS default_version_source_path,
             (SELECT snapshot_media_url FROM asset_versions v WHERE v.asset_id = assets.id AND v.version_id = assets.default_version_id LIMIT 1) AS default_version_media_url,
             (SELECT created_at FROM asset_versions v WHERE v.asset_id = assets.id AND v.version_id = assets.default_version_id LIMIT 1) AS default_version_created_at,

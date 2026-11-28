@@ -7032,9 +7032,9 @@ function buildAssetOrderClause({ hasRelevance, sortBy, rankedParamAlias }) {
     case 'updated_desc':
       return 'updated_at DESC';
     case 'created_asc':
-      return 'COALESCE(default_version_created_at, created_at) ASC';
+      return 'asset_sort_created_at ASC, id ASC';
     case 'created_desc':
-      return 'COALESCE(default_version_created_at, created_at) DESC';
+      return 'asset_sort_created_at DESC, id ASC';
     case 'title_asc':
       return 'LOWER(title) ASC, created_at DESC';
     case 'duration_asc':
