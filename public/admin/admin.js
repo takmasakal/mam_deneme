@@ -45,6 +45,11 @@
   };
   const v2Translations = {
     en: {
+      s3_share_date_help: 'Share creation date (Istanbul time)',
+      s3_share_cleanup_confirm: 'Remove shares created between {from} and {to}? Their links will be revoked and cloud copies queued for deletion.',
+      s3_share_cleanup_done: '{count} shares removed.',
+      s3_sharing_exported: 'S3 shares exported',
+      s3_sharing_range_deleted: 'S3 shares removed by date',
       system_health: 'System Health', runtime_diagnostics: 'Diagnostics', audit_history: 'Audit History', s3_sharing: 'S3 Sharing', integrations: 'Integrations', integrations_page_subtitle: 'External systems, access rules, and connection status',
       s3_sharing_subtitle: 'Temporary share links for assets you can view.', s3_provider_settings: 'Provider settings', s3_provider_description: 'Configure the object storage used for temporary share links.', active_shares: 'Active and recent shares',
       s3_endpoint: 'Endpoint', s3_region: 'Region', s3_bucket: 'Bucket', s3_access_key: 'Access key ID', s3_secret_key: 'Secret access key',
@@ -97,6 +102,11 @@
       learned_none: 'No learned correction yet.', page_info: 'Page {page} / {pages} ({total})'
     },
     tr: {
+      s3_share_date_help: 'Paylaşımın oluşturulma tarihi (İstanbul saati)',
+      s3_share_cleanup_confirm: '{from} ile {to} arasında oluşturulan paylaşımlar silinsin mi? Bağlantılar iptal edilecek ve bulut kopyaları silme kuyruğuna alınacak.',
+      s3_share_cleanup_done: '{count} paylaşım silindi.',
+      s3_sharing_exported: 'S3 paylaşımları dışa aktarıldı',
+      s3_sharing_range_deleted: 'S3 paylaşımları tarih aralığına göre silindi',
       system_health: 'Sistem Sağlığı', runtime_diagnostics: 'Tanılama', audit_history: 'İşlem Geçmişi', s3_sharing: 'S3 Paylaşımı', integrations: 'Entegrasyonlar', integrations_page_subtitle: 'Harici sistemler, erişim kuralları ve bağlantı durumu',
       s3_sharing_subtitle: 'Görüntüleyebildiğiniz varlıklar için geçici paylaşım bağlantıları.', s3_provider_settings: 'Sağlayıcı ayarları', s3_provider_description: 'Geçici paylaşım bağlantıları için kullanılan nesne depolama alanını yapılandırın.', active_shares: 'Etkin ve son paylaşımlar',
       s3_endpoint: 'Uç nokta', s3_region: 'Bölge', s3_bucket: 'Bucket', s3_access_key: 'Access key ID', s3_secret_key: 'Secret access key',
@@ -441,7 +451,8 @@
   }
 
   function auditActionLabel(action) {
-    const map = {'asset.uploaded':'asset_uploaded','asset.created':'asset_created','asset.updated':'asset_updated','asset.trashed':'asset_trashed','asset.restored':'asset_restored','asset.deleted':'asset_deleted','asset.downloaded':'asset_downloaded'};
+    const map = {'asset.uploaded':'asset_uploaded','asset.created':'asset_created','asset.updated':'asset_updated','asset.trashed':'asset_trashed','asset.restored':'asset_restored','asset.deleted':'asset_deleted','asset.downloaded':'asset_downloaded',
+      's3_sharing.exported':'s3_sharing_exported','s3_sharing.range_deleted':'s3_sharing_range_deleted'};
     return t(map[action] || action);
   }
 
@@ -1099,10 +1110,41 @@
       : '';
   }
 
+  let s3ShareOffset = 0;
+  let s3ShareAppliedRange = null;
+  let s3ShareRequest = 0;
+
+  function getS3ShareRange() {
+    const from = byId('s3ShareFrom').value;
+    const to = byId('s3ShareTo').value;
+    if (from && to && from <= to) return { from, to };
+    byId('s3ShareMessage').textContent = t('audit_cleanup_dates');
+    return null;
+  }
+
+  function defaultS3ShareRange() {
+    const parts = new Intl.DateTimeFormat('en', {
+      timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit'
+    }).formatToParts();
+    const date = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
+    const to = `${date.year}-${date.month}-${date.day}`;
+    const start = new Date(`${to}T00:00:00Z`);
+    start.setUTCDate(start.getUTCDate() - 4);
+    return { from: start.toISOString().slice(0, 10), to };
+  }
+
   async function loadS3Shares() {
     const box = byId('s3ShareRows');
+    const request = ++s3ShareRequest;
+    byId('s3SharePrev').disabled = true;
+    byId('s3ShareNext').disabled = true;
     try {
-      const result = await api('/api/admin/s3-sharing/shares');
+      const range = s3ShareAppliedRange || defaultS3ShareRange();
+      const params = new URLSearchParams({ ...range, offset: s3ShareOffset });
+      const result = await api(`/api/admin/s3-sharing/shares?${params}`);
+      if (request !== s3ShareRequest) return;
+      byId('s3SharePrev').disabled = s3ShareOffset === 0;
+      byId('s3ShareNext').disabled = !result.hasMore;
       const shares = Array.isArray(result.shares) ? result.shares : [];
       box.innerHTML = shares.length ? shares.map((item) => {
         const status = String(item.status || '').replaceAll('_', ' ');
@@ -1115,12 +1157,19 @@
         return `<article class="s3-share-row"><div class="s3-share-asset"><strong>${escapeHtml(item.asset_title || item.file_name || item.asset_id)}</strong><small>${escapeHtml(item.file_name || '')}</small></div><div class="s3-share-detail"><small>${escapeHtml(t('s3_share_status'))}</small><span class="s3-share-status">${escapeHtml(status)}</span></div><div class="s3-share-detail s3-share-meta"><small>${escapeHtml(t('s3_share_created'))} · ${escapeHtml(t('s3_share_recipient'))}</small><span>${escapeHtml(item.created_by || '—')} · ${escapeHtml(item.recipient || t('s3_share_recipient_unspecified'))}</span><small>${escapeHtml(t('s3_share_method'))}</small><span>${escapeHtml(t('s3_share_method_link'))}</span></div><div class="s3-share-detail"><small>${escapeHtml(t('s3_share_expires'))}</small><span>${escapeHtml(formatDateTime(item.expires_at))}</span></div><div class="s3-share-actions">${actions || '<span class="s3-share-no-action">—</span>'}</div></article>`;
       }).join('') : `<div class="diagnostic-empty">${escapeHtml(t('s3_share_none'))}</div>`;
     } catch (error) {
+      if (request !== s3ShareRequest) return;
       box.innerHTML = `<div class="diagnostic-empty">${escapeHtml(error.message)}</div>`;
     }
   }
 
   async function loadS3SharingView() {
     const isFullAdmin = canUseFullAdmin();
+    byId('s3ShareCleanup').hidden = !isFullAdmin;
+    if (!s3ShareAppliedRange) {
+      s3ShareAppliedRange = defaultS3ShareRange();
+      byId('s3ShareFrom').value = s3ShareAppliedRange.from;
+      byId('s3ShareTo').value = s3ShareAppliedRange.to;
+    }
     byId('s3ShareSettingsSection').hidden = !isFullAdmin;
     if (isFullAdmin) {
       try { await loadS3ShareSettings(); } catch (error) { byId('s3ShareMessage').textContent = error.message; }
@@ -1477,6 +1526,57 @@
     finally { event.currentTarget.disabled = false; }
   });
   byId('s3ShareRefresh').addEventListener('click', () => loadS3Shares());
+  byId('s3ShareFilters').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const range = getS3ShareRange();
+    if (!range) return;
+    byId('s3ShareMessage').textContent = '';
+    s3ShareAppliedRange = range;
+    s3ShareOffset = 0;
+    loadS3Shares();
+  });
+  byId('s3SharePrev').addEventListener('click', () => {
+    s3ShareOffset = Math.max(0, s3ShareOffset - 300);
+    loadS3Shares();
+  });
+  byId('s3ShareNext').addEventListener('click', () => {
+    s3ShareOffset += 300;
+    loadS3Shares();
+  });
+  byId('s3ShareExport').addEventListener('click', async (event) => {
+    const range = getS3ShareRange();
+    if (!range) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const params = new URLSearchParams(range);
+      const response = await fetch(`/api/admin/s3-sharing/shares/export?${params}`, { credentials: 'same-origin' });
+      if (!response.ok) throw new Error(t('request_failed'));
+      triggerJsonDownload(await response.blob(), `s3-shares-${range.from}_${range.to}.csv`);
+      byId('s3ShareMessage').textContent = t('s3_sharing_exported');
+    } catch (error) {
+      byId('s3ShareMessage').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  byId('s3ShareCleanup').addEventListener('click', async (event) => {
+    const range = getS3ShareRange();
+    if (!range || !global.confirm(t('s3_share_cleanup_confirm').replace('{from}', range.from).replace('{to}', range.to))) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const result = await api('/api/admin/s3-sharing/shares/cleanup', { method: 'POST', body: JSON.stringify(range) });
+      byId('s3ShareMessage').textContent = t('s3_share_cleanup_done').replace('{count}', Number(result.count || 0));
+      s3ShareAppliedRange = range;
+      s3ShareOffset = 0;
+      await loadS3Shares();
+    } catch (error) {
+      byId('s3ShareMessage').textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
   byId('s3ShareRows').addEventListener('click', async (event) => {
     const copyButton = event.target.closest('[data-s3-share-copy]');
     if (copyButton) {

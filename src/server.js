@@ -5898,7 +5898,7 @@ function scheduleMediaJobCleanup() {
   }, 24 * 60 * 60 * 1000);
 }
 
-async function recordAuditEvent(req, event = {}) {
+async function recordAuditEvent(req, event = {}, { client = pool, required = false } = {}) {
   try {
     const action = String(event.action || '').trim();
     if (!action) return;
@@ -5918,7 +5918,7 @@ async function recordAuditEvent(req, event = {}) {
       || requestClient.client
       || ''
     ).trim();
-    await pool.query(
+    await client.query(
       `
         INSERT INTO audit_events (
           id, created_at, actor, action, target_type, target_id, target_title,
@@ -5939,14 +5939,16 @@ async function recordAuditEvent(req, event = {}) {
         String(req?.headers?.['user-agent'] || '').slice(0, 500)
       ]
     );
-    const settings = await getAdminSettings().catch(() => DEFAULT_ADMIN_SETTINGS);
-    cleanupAuditEvents(settings.auditRetentionDays).catch(() => {});
+    if (client === pool) {
+      const settings = await getAdminSettings().catch(() => DEFAULT_ADMIN_SETTINGS);
+      cleanupAuditEvents(settings.auditRetentionDays).catch(() => {});
+    }
   } catch (_error) {
-    // Audit logging must never block the primary user action, but failures must remain diagnosable.
     console.warn('Audit event write failed', {
       action: String(event?.action || '').trim(),
       error: String(_error?.message || _error || '')
     });
+    if (required) throw _error;
   }
 }
 

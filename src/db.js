@@ -423,6 +423,9 @@ async function initDb() {
     );
 
     ALTER TABLE asset_shares ADD COLUMN IF NOT EXISTS recipient TEXT NOT NULL DEFAULT '';
+    ALTER TABLE asset_shares ADD COLUMN IF NOT EXISTS admin_removed_at TIMESTAMPTZ;
+    CREATE INDEX IF NOT EXISTS idx_asset_shares_admin_created
+      ON asset_shares (created_at DESC, share_id DESC) WHERE admin_removed_at IS NULL;
 
     -- Keep cleanup records after permanent asset deletion so the worker can
     -- still identify and remove their cloud objects.
