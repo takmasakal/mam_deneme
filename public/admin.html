@@ -133,7 +133,7 @@
             </section>
             <section class="settings-record-section">
               <div class="settings-section-heading"><h2 data-v2-i18n="active_shares">Active and recent shares</h2><button id="s3ShareRefresh" class="secondary-button" type="button" data-v2-i18n="refresh">Refresh</button></div>
-              <form id="s3ShareFilters" class="audit-toolbar" aria-describedby="s3ShareDateHelp">
+              <form id="s3ShareFilters" class="s3-share-toolbar">
                 <label><span data-v2-i18n="from_date">From</span><input id="s3ShareFrom" type="date" required /></label>
                 <label><span data-v2-i18n="to_date">To</span><input id="s3ShareTo" type="date" required /></label>
                 <div class="audit-actions">
@@ -142,7 +142,6 @@
                   <button id="s3ShareCleanup" class="danger" type="button" data-v2-i18n="delete_range" hidden>Delete Range</button>
                 </div>
               </form>
-              <p id="s3ShareDateHelp" class="settings-help" data-v2-i18n="s3_share_date_help">Share creation date (Istanbul time)</p>
               <div id="s3ShareRows" class="settings-records"></div>
               <div class="v2-pager">
                 <button id="s3SharePrev" class="secondary-button" type="button" data-v2-i18n="previous" disabled>Previous</button>
@@ -239,7 +238,7 @@
     <script src="/session-expiry.js?v=20260714-session-expiry-3"></script>
     <script src="/admin-system-health.js?v=20261019-server-resources-2"></script>
     <script src="/admin-records.js?v=20261018-content-status-1"></script>
-    <script src="/admin/admin.js?v=20261128-s3-share-history"></script>
+    <script src="/admin/admin.js?v=20261128-s3-share-history-ux1"></script>
     <script src="/admin/admin-integrations.js?v=20261122-effective-integration-border-1"></script>
   </body>
 </html>

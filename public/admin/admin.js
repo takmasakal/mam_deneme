@@ -45,7 +45,6 @@
   };
   const v2Translations = {
     en: {
-      s3_share_date_help: 'Share creation date (Istanbul time)',
       s3_share_cleanup_confirm: 'Remove shares created between {from} and {to}? Their links will be revoked and cloud copies queued for deletion.',
       s3_share_cleanup_done: '{count} shares removed.',
       s3_sharing_exported: 'S3 shares exported',
@@ -102,7 +101,6 @@
       learned_none: 'No learned correction yet.', page_info: 'Page {page} / {pages} ({total})'
     },
     tr: {
-      s3_share_date_help: 'Paylaşımın oluşturulma tarihi (İstanbul saati)',
       s3_share_cleanup_confirm: '{from} ile {to} arasında oluşturulan paylaşımlar silinsin mi? Bağlantılar iptal edilecek ve bulut kopyaları silme kuyruğuna alınacak.',
       s3_share_cleanup_done: '{count} paylaşım silindi.',
       s3_sharing_exported: 'S3 paylaşımları dışa aktarıldı',
