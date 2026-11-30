@@ -809,7 +809,10 @@ app.post('/api/admin/group-admins', async (req, res) => {
     if (!effective) return null;
     const groupName = assetAccessService.normalizeAccessName(req.body?.groupName || req.body?.group || '');
     const username = assetAccessService.normalizeAccessName(req.body?.username || req.body?.user || '');
-    const adminScopes = assetAccessService.normalizeAdminScopeList(req.body?.adminScopes || req.body?.admin_scopes, ['asset-rights']);
+    const rawAdminScopes = req.body && Object.prototype.hasOwnProperty.call(req.body, 'adminScopes')
+      ? req.body.adminScopes
+      : req.body?.admin_scopes;
+    const adminScopes = assetAccessService.normalizeAdminScopeList(rawAdminScopes, Array.isArray(rawAdminScopes) ? [] : ['asset-rights']);
     const assetTypeGroups = assetAccessService.normalizeAssetTypeGroupList(req.body?.assetTypeGroups || req.body?.asset_type_groups, []);
     if (!groupName || !username) {
       return res.status(400).json({ error: 'groupName and username are required' });
@@ -1624,7 +1627,10 @@ function normalizeGroupAdminImportRow(row = {}) {
     id: String(row.id || '').trim() || resolvedNanoid(),
     group_name: groupName,
     username,
-    admin_scopes: assetAccessService.normalizeAdminScopeList(row.admin_scopes || row.adminScopes, ['asset-rights']),
+    admin_scopes: assetAccessService.normalizeAdminScopeList(
+      row.admin_scopes ?? row.adminScopes,
+      Array.isArray(row.admin_scopes ?? row.adminScopes) ? [] : ['asset-rights']
+    ),
     asset_type_groups: assetAccessService.normalizeAssetTypeGroupList(row.asset_type_groups || row.assetTypeGroups, []),
     created_at: row.created_at || row.createdAt || new Date().toISOString(),
     created_by: String(row.created_by || row.createdBy || 'import').trim() || 'import'
@@ -3365,13 +3371,13 @@ async function syncPrincipalPermissionScopes(principalType, principalName, permi
   ];
 
   for (const row of result.rows) {
-    const scopes = new Set(assetAccessService.normalizeAdminScopeList(row.admin_scopes, ['asset-rights']));
+    const scopes = new Set(assetAccessService.normalizeAdminScopeList(row.admin_scopes, []));
     for (const [permissionKey, scope] of mappings) {
       if (enabled.has(permissionKey)) scopes.add(scope);
       else if (previouslyEnabled.has(permissionKey)) scopes.delete(scope);
     }
     const nextScopes = Array.from(scopes);
-    const currentScopes = assetAccessService.normalizeAdminScopeList(row.admin_scopes, ['asset-rights']);
+    const currentScopes = assetAccessService.normalizeAdminScopeList(row.admin_scopes, []);
     if (nextScopes.length !== currentScopes.length || nextScopes.some((scope) => !currentScopes.includes(scope))) {
       await pool.query('UPDATE group_admins SET admin_scopes = $2 WHERE id = $1', [row.id, nextScopes]);
     }
