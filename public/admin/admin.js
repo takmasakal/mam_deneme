@@ -532,8 +532,11 @@
 
   function rightsParams() {
     const params = new URLSearchParams({ page: String(rightsPage), limit: byId('assetRightsPageSize').value || '20' });
-    const query = byId('assetRightsSearch').value.trim();
-    if (query) params.set('q', query);
+    const searchInput = byId('assetRightsSearch');
+    const selectedAssetId = String(searchInput.dataset.assetId || '').trim();
+    const query = searchInput.value.trim();
+    if (selectedAssetId) params.set('assetId', selectedAssetId);
+    else if (query) params.set('q', query);
     document.querySelectorAll('input[name="rightsType"]:checked').forEach((input) => params.append('typeGroup', input.value));
     if (byId('assetRightsVisibility').value) params.set('visibility', byId('assetRightsVisibility').value);
     if (rightsOwnerGroupFilter) params.set('ownerGroup', rightsOwnerGroupFilter);
@@ -623,7 +626,7 @@
     if (query.length < 3 || rightsMode() === 'type') { box.hidden = true; return; }
     try {
       const items = await api(`/api/admin/assets/suggest?q=${encodeURIComponent(query)}&limit=50`);
-      box.innerHTML = (items || []).map((item) => `<button type="button" data-rights-suggestion="${escapeHtml(item.title || item.fileName || '')}"><strong>${escapeHtml(item.title || item.fileName || item.id)}</strong><small>${escapeHtml(item.type || '—')} · ${escapeHtml(item.fileName || '—')} · ${escapeHtml(item.inTrash ? 'trash' : 'active')}</small></button>`).join('');
+      box.innerHTML = (items || []).map((item) => `<button type="button" data-rights-suggestion-id="${escapeHtml(item.id || '')}" data-rights-suggestion-name="${escapeHtml(item.title || item.fileName || '')}"><strong>${escapeHtml(item.title || item.fileName || item.id)}</strong><small>${escapeHtml(item.type || '—')} · ${escapeHtml(item.fileName || '—')} · ${escapeHtml(item.inTrash ? 'trash' : 'active')}</small></button>`).join('');
       box.hidden = !box.innerHTML;
     } catch (_error) { box.hidden = true; }
   }
@@ -1380,16 +1383,18 @@
     } catch (error) { byId('auditMessage').textContent = error.message; }
   });
   byId('assetRightsFilters').addEventListener('submit', (event) => { event.preventDefault(); rightsPage = 1; loadAssetRights(); });
-  byId('assetRightsSearch').addEventListener('input', () => { clearTimeout(rightsSuggestionTimer); rightsSuggestionTimer = setTimeout(requestRightsSuggestions, 180); });
+  byId('assetRightsSearch').addEventListener('input', (event) => { event.currentTarget.dataset.assetId = ''; clearTimeout(rightsSuggestionTimer); rightsSuggestionTimer = setTimeout(requestRightsSuggestions, 180); });
   byId('assetRightsSearch').addEventListener('keydown', (event) => {
     if (event.key !== 'ArrowDown') return;
     const first = byId('assetRightsSuggestions').querySelector('button');
     if (first && !byId('assetRightsSuggestions').hidden) { event.preventDefault(); first.focus(); }
   });
   byId('assetRightsSuggestions').addEventListener('click', (event) => {
-    const button = event.target.closest('[data-rights-suggestion]');
+    const button = event.target.closest('[data-rights-suggestion-id]');
     if (!button) return;
-    byId('assetRightsSearch').value = button.dataset.rightsSuggestion;
+    const searchInput = byId('assetRightsSearch');
+    searchInput.value = button.dataset.rightsSuggestionName || '';
+    searchInput.dataset.assetId = button.dataset.rightsSuggestionId || '';
     byId('assetRightsSuggestions').hidden = true;
     rightsPage = 1;
     loadAssetRights();
