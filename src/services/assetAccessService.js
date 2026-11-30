@@ -42,7 +42,7 @@ function normalizeAdminScopeList(values, fallback = []) {
       .map((value) => normalizeAdminScope(value))
       .filter(Boolean)
   ));
-  if (list.length) return list;
+  if (Array.isArray(values)) return list;
   return Array.isArray(fallback) ? fallback.filter((scope) => ADMIN_SCOPE_GROUPS.includes(scope)) : [];
 }
 
@@ -239,12 +239,12 @@ function createAssetAccessService({ pool }) {
       `,
       [principals]
     );
-    return result.rows.map(normalizeGroupAdminAssignment).filter(Boolean);
+    return result.rows.map(normalizeGroupAdminAssignment).filter((row) => row?.adminScopes.length);
   }
 
   async function getGroupAdminGroupsForUser(user = {}) {
     const assignments = await getGroupAdminAssignmentsForUser(user);
-    return normalizeAccessList(assignments.map((row) => row.groupName));
+    return normalizeAccessList(assignments.filter((row) => row.adminScopes.includes('asset-rights')).map((row) => row.groupName));
   }
 
   function getManagedGroupsForScope(context = {}, scope = 'asset-rights', typeGroup = '') {
@@ -268,7 +268,9 @@ function createAssetAccessService({ pool }) {
       const memberManagedGroups = identityGroups.filter((group) => !scopedGroups.includes(group));
       return normalizeAccessList([...scopedGroups, ...memberManagedGroups]);
     }
-    if (safeScope === 'asset-rights' && assignments.length === 0) return normalizeAccessList(context.groupAdminGroups || []);
+    if (safeScope === 'asset-rights' && !Array.isArray(context.groupAdminAssignments)) {
+      return normalizeAccessList(context.groupAdminGroups || []);
+    }
     return [];
   }
 
