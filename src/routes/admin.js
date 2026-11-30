@@ -1140,9 +1140,13 @@ app.get('/api/admin/assets/access', async (req, res) => {
     const lockedOnly = ['1', 'true', 'yes', 'on'].includes(String(req.query.lockedOnly || '').trim().toLowerCase());
     const limit = Number(req.query.limit) === 50 ? 50 : 20;
     const requestedPage = Math.max(1, Number(req.query.page) || 1);
+    const selectedAssetId = String(req.query.assetId || '').trim();
     const values = [];
     const where = [];
-    if (q) {
+    if (selectedAssetId) {
+      values.push(selectedAssetId);
+      where.push(`assets.id = ${values.length}`);
+    } else if (q) {
       values.push(`%${q}%`);
       where.push(`(\n        LOWER(TRANSLATE(COALESCE(title, ''), 'İIı', 'iii')) LIKE $${values.length}\n        OR LOWER(TRANSLATE(COALESCE(file_name, ''), 'İIı', 'iii')) LIKE $${values.length}\n        OR LOWER(TRANSLATE(COALESCE(owner, ''), 'İIı', 'iii')) LIKE $${values.length}\n      )`);
     }
