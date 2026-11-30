@@ -1144,7 +1144,7 @@ app.get('/api/admin/assets/access', async (req, res) => {
     const where = [];
     if (q) {
       values.push(`%${q}%`);
-      where.push(`(\n        LOWER(TRANSLATE(COALESCE(title, ''), 'İIı', 'iii')) LIKE ${values.length}\n        OR LOWER(TRANSLATE(COALESCE(file_name, ''), 'İIı', 'iii')) LIKE ${values.length}\n        OR LOWER(TRANSLATE(COALESCE(owner, ''), 'İIı', 'iii')) LIKE ${values.length}\n      )`);
+      where.push(`(\n        LOWER(TRANSLATE(COALESCE(title, ''), 'İIı', 'iii')) LIKE $${values.length}\n        OR LOWER(TRANSLATE(COALESCE(file_name, ''), 'İIı', 'iii')) LIKE $${values.length}\n        OR LOWER(TRANSLATE(COALESCE(owner, ''), 'İIı', 'iii')) LIKE $${values.length}\n      )`);
     }
     if (requestedTypeGroups.length) {
       const typeConditions = [];
