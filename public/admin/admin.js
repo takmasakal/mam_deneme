@@ -622,7 +622,7 @@
     const box = byId('assetRightsSuggestions');
     if (query.length < 3 || rightsMode() === 'type') { box.hidden = true; return; }
     try {
-      const items = await api(`/api/admin/assets/suggest?q=${encodeURIComponent(query)}&limit=8`);
+      const items = await api(`/api/admin/assets/suggest?q=${encodeURIComponent(query)}&limit=50`);
       box.innerHTML = (items || []).map((item) => `<button type="button" data-rights-suggestion="${escapeHtml(item.title || item.fileName || '')}"><strong>${escapeHtml(item.title || item.fileName || item.id)}</strong><small>${escapeHtml(item.type || '—')} · ${escapeHtml(item.fileName || '—')} · ${escapeHtml(item.inTrash ? 'trash' : 'active')}</small></button>`).join('');
       box.hidden = !box.innerHTML;
     } catch (_error) { box.hidden = true; }
