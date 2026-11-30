@@ -936,6 +936,10 @@
     section.innerHTML = `<h3>Group Administrators</h3><div class="settings-group-admin-form"><label><span>Managed group</span><input id="v2GroupAdminGroup" placeholder="archive-team" list="v2IdentityGroupOptions" /></label><label><span>Manager user/group</span><input id="v2GroupAdminUser" placeholder="username" list="v2IdentityUserOptions" /></label><fieldset class="settings-group-admin-scopes"><legend>Scopes</legend><span id="v2GroupAdminScopes" class="settings-type-checks" role="group"><label><input type="checkbox" value="asset-rights" /><span>Asset rights</span></label><label><input type="checkbox" value="document-rights" /><span>Document rights</span></label><label><input type="checkbox" value="text-admin" /><span>OCR / subtitle</span></label><label><input type="checkbox" value="s3-share" /><span>S3 sharing</span></label></span></fieldset><fieldset class="settings-group-admin-scopes settings-group-admin-types"><legend>Asset type</legend><span id="v2GroupAdminTypes" class="settings-type-checks" role="group"><label><input type="checkbox" value="document" /><span>Document</span></label><label><input type="checkbox" value="video" /><span>Video</span></label><label><input type="checkbox" value="audio" /><span>Audio</span></label><label><input type="checkbox" value="photo" /><span>Photo</span></label><label><input type="checkbox" value="other" /><span>Other</span></label></span></fieldset><button id="v2AddGroupAdmin" class="primary-link button-reset" type="button">Add</button></div><datalist id="v2IdentityGroupOptions"></datalist><datalist id="v2IdentityUserOptions"></datalist><div id="v2GroupAdmins" class="settings-group-admin-table"></div><div id="v2GroupAdminsMessage" class="inline-message"></div>`;
   }
   mountGroupAdministratorSettings();
+  function setGroupAdminsMessage(message) {
+    const target = byId('v2GroupAdminsMessage');
+    if (target) target.textContent = String(message || '');
+  }
 
   const recordsModule = global.createAdminRecordsModule({
     api, t, escapeHtml, highlightSuggestion, openTextEditorModal,
@@ -1797,11 +1801,46 @@
   const setGroupAdminScopes = (values = []) => { const selected = new Set(values); byId('v2GroupAdminScopes').querySelectorAll('input').forEach((input) => { input.checked = selected.has(input.value); }); };
   const selectedGroupAdminTypes = () => Array.from(byId('v2GroupAdminTypes').querySelectorAll('input:checked')).map((input) => input.value);
   const setGroupAdminTypes = (values = []) => { const selected = new Set(values); byId('v2GroupAdminTypes').querySelectorAll('input').forEach((input) => { input.checked = selected.has(input.value); }); };
-  byId('v2AddGroupAdmin').addEventListener('click', async (event) => { const groupName = byId('v2GroupAdminGroup').value.trim(), username = byId('v2GroupAdminUser').value.trim(); if (!groupName || !username) { byId('v2GroupAdminsMessage').textContent = localizedSettingsNotice('Managed group and manager are required.', 'Yönetilen grup ve yönetici zorunludur.'); return; } event.currentTarget.disabled = true; try { const endpoint = editingGroupAdminId ? `/api/admin/group-admins/${encodeURIComponent(editingGroupAdminId)}` : '/api/admin/group-admins'; await api(endpoint, { method:editingGroupAdminId ? 'PATCH' : 'POST', body:JSON.stringify({groupName, username, adminScopes:selectedGroupAdminScopes(), assetTypeGroups:selectedGroupAdminTypes()}) }); editingGroupAdminId = ''; byId('v2GroupAdminUser').value = ''; byId('v2GroupAdminGroup').value = ''; setGroupAdminScopes(['asset-rights']); setGroupAdminTypes([]); event.currentTarget.textContent = localizedSettingsNotice('Add', 'Ekle'); byId('v2GroupAdminsMessage').textContent = localizedSettingsNotice('Group administrator saved.', 'Grup yöneticisi kaydedildi.'); await Promise.all([loadV2GroupAdmins(), recordsModule.loadUserPermissions()]); } catch (error) { byId('v2GroupAdminsMessage').textContent = error.message; } finally { event.currentTarget.disabled = false; } });
+  byId('v2AddGroupAdmin').addEventListener('click', async (event) => {
+    const submitButton = event.currentTarget;
+    const groupName = byId('v2GroupAdminGroup').value.trim();
+    const username = byId('v2GroupAdminUser').value.trim();
+    if (!groupName || !username) {
+      setGroupAdminsMessage(localizedSettingsNotice('Managed group and manager are required.', 'Yönetilen grup ve yönetici zorunludur.'));
+      return;
+    }
+    submitButton.disabled = true;
+    try {
+      const endpoint = editingGroupAdminId
+        ? `/api/admin/group-admins/${encodeURIComponent(editingGroupAdminId)}`
+        : '/api/admin/group-admins';
+      await api(endpoint, {
+        method: editingGroupAdminId ? 'PATCH' : 'POST',
+        body: JSON.stringify({
+          groupName,
+          username,
+          adminScopes: selectedGroupAdminScopes(),
+          assetTypeGroups: selectedGroupAdminTypes()
+        })
+      });
+      editingGroupAdminId = '';
+      byId('v2GroupAdminUser').value = '';
+      byId('v2GroupAdminGroup').value = '';
+      setGroupAdminScopes(['asset-rights']);
+      setGroupAdminTypes([]);
+      submitButton.textContent = localizedSettingsNotice('Add', 'Ekle');
+      setGroupAdminsMessage(localizedSettingsNotice('Group administrator saved.', 'Grup yöneticisi kaydedildi.'));
+      await Promise.all([loadV2GroupAdmins(), recordsModule.loadUserPermissions()]);
+    } catch (error) {
+      setGroupAdminsMessage(error.message);
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
   byId('v2GroupAdmins').addEventListener('click', async (event) => {
     const edit = event.target.closest('[data-group-admin-edit]');
     if (edit) { editingGroupAdminId = edit.dataset.groupAdminEdit; byId('v2GroupAdminGroup').value = edit.dataset.groupName || ''; byId('v2GroupAdminUser').value = edit.dataset.username || ''; let scopes = [], types = []; try { scopes = JSON.parse(edit.dataset.scopes || '[]'); types = JSON.parse(edit.dataset.types || '[]'); } catch {} setGroupAdminScopes(scopes.length ? scopes : ['asset-rights']); setGroupAdminTypes(types); byId('v2AddGroupAdmin').textContent = localizedSettingsNotice('Update', 'Güncelle'); byId('v2GroupAdminGroup').focus(); return; }
-    const button = event.target.closest('[data-group-admin-delete]'); if (!button || !global.confirm(localizedSettingsNotice('Delete this group administrator?', 'Bu grup yöneticisi silinsin mi?'))) return; button.disabled = true; try { await api(`/api/admin/group-admins/${encodeURIComponent(button.dataset.groupAdminDelete)}`, {method:'DELETE'}); if (editingGroupAdminId === button.dataset.groupAdminDelete) editingGroupAdminId = ''; await Promise.all([loadV2GroupAdmins(), recordsModule.loadUserPermissions()]); } catch (error) { byId('v2GroupAdminsMessage').textContent = error.message; button.disabled = false; }
+    const button = event.target.closest('[data-group-admin-delete]'); if (!button || !global.confirm(localizedSettingsNotice('Delete this group administrator?', 'Bu grup yöneticisi silinsin mi?'))) return; button.disabled = true; try { await api(`/api/admin/group-admins/${encodeURIComponent(button.dataset.groupAdminDelete)}`, {method:'DELETE'}); if (editingGroupAdminId === button.dataset.groupAdminDelete) editingGroupAdminId = ''; await Promise.all([loadV2GroupAdmins(), recordsModule.loadUserPermissions()]); } catch (error) { setGroupAdminsMessage(error.message); button.disabled = false; }
   });
   byId('v2SessionSettingsForm').addEventListener('submit', async (event) => {
     event.preventDefault(); const form = event.currentTarget; const authSession = { rememberMe:form.elements.rememberMe.checked, ssoIdleMinutes:numberValue(form,'ssoIdleMinutes',30), ssoMaxHours:numberValue(form,'ssoMaxHours',8), clientIdleMinutes:numberValue(form,'clientIdleMinutes',30), clientMaxHours:numberValue(form,'clientMaxHours',8) };
