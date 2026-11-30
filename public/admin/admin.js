@@ -1516,12 +1516,13 @@
     } catch (error) { byId('s3ShareMessage').textContent = error.message; }
   });
   byId('s3ShareTestConnection').addEventListener('click', async (event) => {
-    event.currentTarget.disabled = true;
+    const button = event.currentTarget;
+    button.disabled = true;
     try {
       await api('/api/admin/s3-sharing/settings/test', { method: 'POST', body: '{}' });
       byId('s3ShareMessage').textContent = t('s3_connection_ok');
     } catch (error) { byId('s3ShareMessage').textContent = error.message; }
-    finally { event.currentTarget.disabled = false; }
+    finally { button.disabled = false; }
   });
   byId('s3ShareRefresh').addEventListener('click', () => loadS3Shares());
   byId('s3ShareFilters').addEventListener('submit', (event) => {
@@ -1611,14 +1612,15 @@
   byId('v2MetadataAssetName').addEventListener('focus', loadMetadataSuggestions);
   byId('v2MetadataSuggestions').addEventListener('click', (event) => { const button = event.target.closest('[data-metadata-id]'); if (!button) return; const input = byId('v2MetadataAssetName'); input.value = button.dataset.metadataName || ''; input.dataset.assetId = button.dataset.metadataId || ''; event.currentTarget.hidden = true; });
   byId('v2GenerateMetadata').addEventListener('click', async (event) => {
+    const button = event.currentTarget;
     const input = byId('v2MetadataAssetName');
     const assetName = input.value.trim();
     const assetId = input.dataset.assetId || '';
     const message = byId('v2MetadataMessage');
     if (!assetName && !assetId) { message.textContent = t('metadata_asset_required'); return; }
-    event.currentTarget.disabled = true;
+    button.disabled = true;
     message.textContent = `${t('loading')}...`;
-    try { const result = await api('/api/admin/metadata/generate', {method:'POST', body:JSON.stringify({assetId, assetName})}); message.textContent = `${t('metadata_generation_queued')} ${result.assetTitle || result.assetId || ''}`.trim(); } catch (error) { message.textContent = error.message || t('metadata_generation_failed'); } finally { event.currentTarget.disabled = false; }
+    try { const result = await api('/api/admin/metadata/generate', {method:'POST', body:JSON.stringify({assetId, assetName})}); message.textContent = `${t('metadata_generation_queued')} ${result.assetTitle || result.assetId || ''}`.trim(); } catch (error) { message.textContent = error.message || t('metadata_generation_failed'); } finally { button.disabled = false; }
   });
   byId('v2SettingsForm').addEventListener('submit', async (event) => {
     event.preventDefault(); const form = event.currentTarget;
@@ -1653,7 +1655,8 @@
     event.preventDefault(); try { const current = await api('/api/admin/settings'); await api('/api/admin/settings', { method:'PATCH', body:JSON.stringify({...current, backup:readBackupForm()}) }); settingsMessage(localizedSettingsNotice('Backup settings saved.', 'Yedekleme ayarları kaydedildi.')); await loadV2Backups(); } catch (error) { settingsMessage(error.message); }
   });
   byId('v2RunBackup').addEventListener('click', async (event) => {
-    event.currentTarget.disabled = true; try { await api('/api/admin/backups/run', { method:'POST', body:JSON.stringify(readBackupForm()) }); settingsMessage(localizedSettingsNotice('Backup completed.', 'Yedekleme tamamlandı.')); await loadV2Backups(); } catch (error) { settingsMessage(error.message); } finally { event.currentTarget.disabled = false; }
+    const button = event.currentTarget;
+    button.disabled = true; try { await api('/api/admin/backups/run', { method:'POST', body:JSON.stringify(readBackupForm()) }); settingsMessage(localizedSettingsNotice('Backup completed.', 'Yedekleme tamamlandı.')); await loadV2Backups(); } catch (error) { settingsMessage(error.message); } finally { button.disabled = false; }
   });
   byId('v2BackupFiles').addEventListener('click', async (event) => {
     const button = event.target.closest('[data-backup-delete]'); if (!button || !global.confirm('Delete this backup file?')) return;
@@ -1785,7 +1788,43 @@
   const setGroupAdminScopes = (values = []) => { const selected = new Set(values); byId('v2GroupAdminScopes').querySelectorAll('input').forEach((input) => { input.checked = selected.has(input.value); }); };
   const selectedGroupAdminTypes = () => Array.from(byId('v2GroupAdminTypes').querySelectorAll('input:checked')).map((input) => input.value);
   const setGroupAdminTypes = (values = []) => { const selected = new Set(values); byId('v2GroupAdminTypes').querySelectorAll('input').forEach((input) => { input.checked = selected.has(input.value); }); };
-  byId('v2AddGroupAdmin').addEventListener('click', async (event) => { const groupName = byId('v2GroupAdminGroup').value.trim(), username = byId('v2GroupAdminUser').value.trim(); if (!groupName || !username) { byId('v2GroupAdminsMessage').textContent = localizedSettingsNotice('Managed group and manager are required.', 'Yönetilen grup ve yönetici zorunludur.'); return; } event.currentTarget.disabled = true; try { const endpoint = editingGroupAdminId ? `/api/admin/group-admins/${encodeURIComponent(editingGroupAdminId)}` : '/api/admin/group-admins'; await api(endpoint, { method:editingGroupAdminId ? 'PATCH' : 'POST', body:JSON.stringify({groupName, username, adminScopes:selectedGroupAdminScopes(), assetTypeGroups:selectedGroupAdminTypes()}) }); editingGroupAdminId = ''; byId('v2GroupAdminUser').value = ''; byId('v2GroupAdminGroup').value = ''; setGroupAdminScopes(['asset-rights']); setGroupAdminTypes([]); event.currentTarget.textContent = localizedSettingsNotice('Add', 'Ekle'); byId('v2GroupAdminsMessage').textContent = localizedSettingsNotice('Group administrator saved.', 'Grup yöneticisi kaydedildi.'); await Promise.all([loadV2GroupAdmins(), recordsModule.loadUserPermissions()]); } catch (error) { byId('v2GroupAdminsMessage').textContent = error.message; } finally { event.currentTarget.disabled = false; } });
+  byId('v2AddGroupAdmin').addEventListener('click', async (event) => {
+    const submitButton = event.currentTarget;
+    const message = byId('v2GroupAdminsMessage');
+    const groupName = byId('v2GroupAdminGroup').value.trim();
+    const username = byId('v2GroupAdminUser').value.trim();
+    if (!groupName || !username) {
+      if (message) message.textContent = localizedSettingsNotice('Managed group and manager are required.', 'Yönetilen grup ve yönetici zorunludur.');
+      return;
+    }
+    submitButton.disabled = true;
+    try {
+      const endpoint = editingGroupAdminId
+        ? `/api/admin/group-admins/${encodeURIComponent(editingGroupAdminId)}`
+        : '/api/admin/group-admins';
+      await api(endpoint, {
+        method: editingGroupAdminId ? 'PATCH' : 'POST',
+        body: JSON.stringify({
+          groupName,
+          username,
+          adminScopes: selectedGroupAdminScopes(),
+          assetTypeGroups: selectedGroupAdminTypes()
+        })
+      });
+      editingGroupAdminId = '';
+      byId('v2GroupAdminUser').value = '';
+      byId('v2GroupAdminGroup').value = '';
+      setGroupAdminScopes(['asset-rights']);
+      setGroupAdminTypes([]);
+      submitButton.textContent = localizedSettingsNotice('Add', 'Ekle');
+      if (message) message.textContent = localizedSettingsNotice('Group administrator saved.', 'Grup yöneticisi kaydedildi.');
+      await Promise.all([loadV2GroupAdmins(), recordsModule.loadUserPermissions()]);
+    } catch (error) {
+      if (message) message.textContent = error.message;
+    } finally {
+      submitButton.disabled = false;
+    }
+  });
   byId('v2GroupAdmins').addEventListener('click', async (event) => {
     const edit = event.target.closest('[data-group-admin-edit]');
     if (edit) { editingGroupAdminId = edit.dataset.groupAdminEdit; byId('v2GroupAdminGroup').value = edit.dataset.groupName || ''; byId('v2GroupAdminUser').value = edit.dataset.username || ''; let scopes = [], types = []; try { scopes = JSON.parse(edit.dataset.scopes || '[]'); types = JSON.parse(edit.dataset.types || '[]'); } catch {} setGroupAdminScopes(scopes.length ? scopes : ['asset-rights']); setGroupAdminTypes(types); byId('v2AddGroupAdmin').textContent = localizedSettingsNotice('Update', 'Güncelle'); byId('v2GroupAdminGroup').focus(); return; }
