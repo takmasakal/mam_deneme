@@ -211,7 +211,8 @@ function createAssetAccessService({ pool }) {
   function normalizeGroupAdminAssignment(row = {}) {
     const groupName = normalizeAccessName(row.group_name || row.groupName);
     if (!groupName) return null;
-    const scopes = normalizeAdminScopeList(row.admin_scopes || row.adminScopes, ['asset-rights']);
+    const rawScopes = row.admin_scopes ?? row.adminScopes;
+    const scopes = normalizeAdminScopeList(rawScopes, Array.isArray(rawScopes) ? [] : ['asset-rights']);
     const assetTypeGroups = normalizeAssetTypeGroupList(row.asset_type_groups || row.assetTypeGroups, []);
     return {
       groupName,
@@ -255,7 +256,7 @@ function createAssetAccessService({ pool }) {
       : [];
     const scopedGroups = assignments
       .filter((assignment) => {
-        const scopes = normalizeAdminScopeList(assignment.adminScopes, ['asset-rights']);
+        const scopes = normalizeAdminScopeList(assignment.adminScopes, []);
         if (!scopes.includes(safeScope)) return false;
         const typeGroups = normalizeAssetTypeGroupList(assignment.assetTypeGroups, []);
         if (!safeTypeGroup || !typeGroups.length) return true;
@@ -267,7 +268,7 @@ function createAssetAccessService({ pool }) {
       const memberManagedGroups = identityGroups.filter((group) => !scopedGroups.includes(group));
       return normalizeAccessList([...scopedGroups, ...memberManagedGroups]);
     }
-    if (safeScope === 'asset-rights') return normalizeAccessList(context.groupAdminGroups || []);
+    if (safeScope === 'asset-rights' && assignments.length === 0) return normalizeAccessList(context.groupAdminGroups || []);
     return [];
   }
 
