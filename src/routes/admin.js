@@ -1156,7 +1156,7 @@ app.get('/api/admin/assets/access', async (req, res) => {
     const where = [];
     if (selectedAssetId) {
       values.push(selectedAssetId);
-      where.push(`assets.id = ${values.length}`);
+      where.push('assets.id = $1');
     } else if (q) {
       values.push(`%${q}%`);
       where.push(`(\n        LOWER(TRANSLATE(COALESCE(title, ''), 'İIı', 'iii')) LIKE $${values.length}\n        OR LOWER(TRANSLATE(COALESCE(file_name, ''), 'İIı', 'iii')) LIKE $${values.length}\n        OR LOWER(TRANSLATE(COALESCE(owner, ''), 'İIı', 'iii')) LIKE $${values.length}\n      )`);
