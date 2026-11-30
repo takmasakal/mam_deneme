@@ -1142,7 +1142,7 @@ app.delete('/api/admin/document-rights/assets/:id/edit-lock', async (req, res) =
 
 app.get('/api/admin/assets/access', async (req, res) => {
   try {
-    const q = String(req.query.q || '').trim().toLowerCase();
+    const q = String(req.query.q || '').trim().normalize('NFC').toLocaleLowerCase('tr').replace(/[İIı]/g, 'i').replace(/\u0307/g, '');
     const requestedTypeGroups = (Array.isArray(req.query.typeGroup) ? req.query.typeGroup : [req.query.typeGroup])
       .map((item) => String(item || '').trim().toLowerCase())
       .filter((item) => ['video', 'audio', 'photo', 'document', 'other'].includes(item));
@@ -1155,7 +1155,7 @@ app.get('/api/admin/assets/access', async (req, res) => {
     const where = [];
     if (q) {
       values.push(`%${q}%`);
-      where.push(`(LOWER(title) LIKE $${values.length} OR LOWER(file_name) LIKE $${values.length} OR LOWER(owner) LIKE $${values.length})`);
+      where.push(`(\n        LOWER(TRANSLATE(COALESCE(title, ''), 'İIı', 'iii')) LIKE ${values.length}\n        OR LOWER(TRANSLATE(COALESCE(file_name, ''), 'İIı', 'iii')) LIKE ${values.length}\n        OR LOWER(TRANSLATE(COALESCE(owner, ''), 'İIı', 'iii')) LIKE ${values.length}\n      )`);
     }
     if (requestedTypeGroups.length) {
       const typeConditions = [];
