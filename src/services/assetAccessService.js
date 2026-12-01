@@ -746,8 +746,8 @@ function createAssetAccessService({ pool }) {
     };
   }
 
-  async function updateAssetVisibility(assetId, payload = {}, context = {}) {
-    const assetResult = await pool.query('SELECT * FROM assets WHERE id = $1', [assetId]);
+  async function updateAssetVisibility(assetId, payload = {}, context = {}, validateChange) {
+    const assetResult = await pool.query('SELECT assets.*, xmin::text AS access_revision FROM assets WHERE id = $1', [assetId]);
     const row = assetResult.rows[0];
     if (!row) return { status: 404, error: 'Asset not found' };
     if (!canManageAssetVisibility(row, context)) return { status: 403, error: 'Forbidden' };
@@ -796,6 +796,10 @@ function createAssetAccessService({ pool }) {
         ? limitGroupsForScopedAdmin(payload.downloadDeniedGroups, context)
         : current.downloadDeniedGroups
     };
+    if (validateChange) {
+      const error = await validateChange(current, next);
+      if (error) return { status: 403, error };
+    }
     const updated = await pool.query(
       `
         UPDATE assets
@@ -814,7 +818,7 @@ function createAssetAccessService({ pool }) {
             download_denied_users = $14,
             download_denied_groups = $15,
             updated_at = $16
-        WHERE id = $1
+        WHERE id = $1 AND xmin = $17::xid
         RETURNING *
       `,
       [
@@ -833,9 +837,11 @@ function createAssetAccessService({ pool }) {
         next.downloadAllowedGroups,
         next.downloadDeniedUsers,
         next.downloadDeniedGroups,
-        new Date().toISOString()
+        new Date().toISOString(),
+        row.access_revision
       ]
     );
+    if (!updated.rows[0]) return { status: 409, error: 'Asset permissions changed. Refresh and try again.' };
     return { status: 200, row: updated.rows[0] };
   }
 

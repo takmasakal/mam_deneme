@@ -517,24 +517,17 @@ const ASSET_ACCESS_USER_FIELDS = [
   'editAllowedUsers',
   'editDeniedUsers',
   'downloadAllowedUsers',
-  'downloadDeniedUsers',
-  'uploadAllowedUsers',
-  'uploadDeniedUsers'
+  'downloadDeniedUsers'
 ];
 
 function normalizeAssetAccessPrincipal(value) {
   return assetAccessService.normalizeAccessName(String(value || '').trim().replace(/^\/+/, ''));
 }
 
-function collectAssetAccessUserTargets(payload) {
-  const targets = new Set();
-  ASSET_ACCESS_USER_FIELDS.forEach((field) => {
-    assetAccessService.normalizeAccessList(payload?.[field] || []).forEach((value) => {
-      const normalized = normalizeAssetAccessPrincipal(value);
-      if (normalized) targets.add(normalized);
-    });
-  });
-  return Array.from(targets);
+function changedAssetAccessEntries(previous, next) {
+  const before = new Set(previous);
+  const after = new Set(next);
+  return [...previous.filter((value) => !after.has(value)), ...next.filter((value) => !before.has(value))];
 }
 
 function getSavedUserPermissionEntry(saved, username) {
@@ -562,10 +555,9 @@ function targetMatchesKeycloakUser(user, target) {
     .includes(target);
 }
 
-async function findProtectedAssetAccessUserTargets(payload, context) {
-  if (context?.canManageAllAssetVisibility) return [];
-  const targets = collectAssetAccessUserTargets(payload);
-  if (!targets.length) return [];
+async function findProtectedAssetAccessUserTargets(values, ownerGroups = []) {
+  const targets = Array.from(new Set(values.map(normalizeAssetAccessPrincipal).filter(Boolean)));
+  if (!targets.length && !ownerGroups.length) return [];
   const blocked = new Set();
   const saved = typeof getUserPermissionsSettings === 'function' ? await getUserPermissionsSettings() : {};
   const savedGroups = saved?.groups && typeof saved.groups === 'object' && !Array.isArray(saved.groups) ? saved.groups : {};
@@ -587,8 +579,13 @@ async function findProtectedAssetAccessUserTargets(payload, context) {
       : [];
     if (principalKeys.includes('admin.access')) blocked.add(target);
   });
+  for (const group of ownerGroups.map(normalizeAssetAccessPrincipal).filter(Boolean)) {
+    const savedGroup = Object.entries(savedGroups).find(([name]) => normalizeAssetAccessPrincipal(name) === group)?.[1];
+    const groupKeys = resolvePermissionKeysFromPrincipals?.({ groups: [group] })?.permissionKeys || [];
+    if (directProtectedNames.has(group) || permissionEntryHasAdminAccess(savedGroup, groupKeys)) blocked.add(group);
+  }
 
-  if (blocked.size === targets.length || typeof fetchKeycloakUsers !== 'function') return Array.from(blocked);
+  if (targets.every((target) => blocked.has(target)) || typeof fetchKeycloakUsers !== 'function') return Array.from(blocked);
 
   const keycloakMatches = [];
   const keycloakUsersByUsername = new Map();
@@ -1353,13 +1350,24 @@ app.patch('/api/admin/assets/:id/access', async (req, res) => {
   try {
     const accessContext = await requireAssetRightsAdminRequest(req, res);
     if (!accessContext) return null;
-    const protectedUserTargets = await findProtectedAssetAccessUserTargets(req.body || {}, accessContext);
-    if (protectedUserTargets.length) {
-      return res.status(403).json({
-        error: `Standart yönetici veya superadmin kullanıcıları için varlık yetkisi kaydı yapılamaz: ${protectedUserTargets.join(', ')}`
-      });
-    }
-    const result = await assetAccessService.updateAssetVisibility(req.params.id, req.body || {}, accessContext);
+    const validateChange = accessContext.canManageAllAssetVisibility ? undefined : async (current, next) => {
+      if (changedAssetAccessEntries(current.ownerGroups, next.ownerGroups).length) {
+        const protectedOwners = await findProtectedAssetAccessUserTargets(
+          [current.ownerUser],
+          [...current.ownerGroups, ...next.ownerGroups]
+        );
+        if (protectedOwners.length) {
+          return 'Standart yönetici veya superadmin sahipliği yalnızca standart yönetici veya superadmin tarafından değiştirilebilir.';
+        }
+      }
+      const changedUsers = ASSET_ACCESS_USER_FIELDS.flatMap((field) => changedAssetAccessEntries(current[field], next[field]));
+      const protectedUsers = await findProtectedAssetAccessUserTargets(changedUsers);
+      if (protectedUsers.length) {
+        return `Standart yönetici veya superadmin kullanıcıları için varlık yetkisi kaydı yapılamaz: ${protectedUsers.join(', ')}`;
+      }
+      return '';
+    };
+    const result = await assetAccessService.updateAssetVisibility(req.params.id, req.body || {}, accessContext, validateChange);
     if (result.status !== 200) {
       return res.status(result.status).json({ error: result.error });
     }
