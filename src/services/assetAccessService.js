@@ -592,18 +592,23 @@ function createAssetAccessService({ pool }) {
 
   function appendManageableAssetAccessWhere(where, values, context, alias = 'assets', { includeOwnedAssets = false, ownerGroupsOnly = false } = {}) {
     if (context?.canManageAllAssetVisibility) return;
-    const managedGroups = getManagedGroupsForScope(context, 'asset-rights');
     const conditions = [];
-    if (managedGroups.length) {
+    const typeExpression = `CASE ${ASSET_TYPE_GROUPS.filter((type) => type !== 'other')
+      .map((type) => `WHEN ${buildAssetTypeGroupSql(type, alias)} THEN '${type}'`)
+      .join(' ')} ELSE 'other' END`;
+    for (const type of ASSET_TYPE_GROUPS) {
+      const managedGroups = getManagedGroupsForScope(context, 'asset-rights', type);
+      if (!managedGroups.length) continue;
       values.push(managedGroups);
-      conditions.push(ownerGroupsOnly
+      const groupCondition = ownerGroupsOnly
         ? `COALESCE(${alias}.owner_groups, '{}') && $${values.length}::text[]`
         : `(
           COALESCE(${alias}.owner_groups, '{}') && $${values.length}::text[]
           OR COALESCE(${alias}.allowed_groups, '{}') && $${values.length}::text[]
           OR COALESCE(${alias}.edit_allowed_groups, '{}') && $${values.length}::text[]
           OR COALESCE(${alias}.download_allowed_groups, '{}') && $${values.length}::text[]
-        )`);
+        )`;
+      conditions.push(`((${typeExpression}) = '${type}' AND ${groupCondition})`);
     }
     if (includeOwnedAssets) {
       const identity = context?.accessIdentity || getUserAccessIdentity(context || {});
