@@ -1193,7 +1193,8 @@ video::-webkit-media-text-track-display * {
 }
 
 .audio-track-list.is-tab-mode .audio-track-card.is-monitoring,
-.audio-track-list.is-tab-mode .audio-track-card.is-loading {
+.audio-track-list.is-tab-mode .audio-track-card.is-loading,
+.audio-track-list.is-tab-mode .audio-track-card.is-error {
   display: grid;
 }
 
