@@ -290,7 +290,7 @@ function mediaViewer(asset, options = {}) {
           `;
         }).join('')
       : `<div class="empty audio-track-empty">${escapeHtml(t('audio_track_metadata_unknown'))}</div>`;
-    const audioTrackTabs = audioStreamOptions.length
+    const audioTrackTabs = audioStreamOptions.length > 1
       ? audioStreamOptions.map((_track, index) => `
           <button type="button" class="audio-track-tab${index === 0 ? ' is-active' : ''}" id="videoAudioTrackTab${index}" role="tab" aria-selected="${index === 0 ? 'true' : 'false'}" aria-controls="videoAudioTrackCard${index}" tabindex="${index === 0 ? '0' : '-1'}" data-audio-track-tab="${index}">A${index + 1}</button>
         `).join('')
@@ -298,14 +298,14 @@ function mediaViewer(asset, options = {}) {
     const audioToolsMarkup = `
           <div class="audio-tools collapsible-section${toolsWorkspace ? ' media-tools-audio-panel' : ''}" data-section="audio">
             ${toolsPageClose ? `<button type="button" id="leaveVideoToolsPageBtn" class="video-tools-page-close-btn" aria-label="${escapeHtml(t('close'))}" title="${escapeHtml(t('close'))}">×</button>` : ''}
-            <div class="audio-tools-header collapsible-head"${audioStreamOptions.length > 1 ? ` data-audio-track-layout role="button" tabindex="0" aria-expanded="false" aria-controls="videoAudioTrackList" aria-label="${escapeHtml(t('audio_expand_tracks'))}" title="${escapeHtml(t('audio_expand_tracks'))}"` : ''}>
+            <div class="audio-tools-header collapsible-head"${audioStreamOptions.length ? ` data-audio-track-layout${audioStreamOptions.length > 1 ? ` role="button" tabindex="0" aria-expanded="false" aria-controls="videoAudioTrackList" aria-label="${escapeHtml(t('audio_expand_tracks'))}" title="${escapeHtml(t('audio_expand_tracks'))}"` : ''}` : ''}>
               <strong>${t('audio_tracks_and_channels')}</strong>
               ${audioStreamOptions.length > 1 ? '<svg class="audio-track-expand-indicator" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 3 5 5-5 5" /></svg>' : ''}
             </div>
             <div class="collapsible-body">
               <div class="audio-track-browser">
-                <div class="audio-track-tabs" role="tablist" aria-label="${escapeHtml(t('audio_tracks_and_channels'))}" data-audio-track-tabs>${audioTrackTabs}</div>
-                <div class="audio-track-list is-tab-mode" id="videoAudioTrackList" data-audio-track-list>${audioTrackRows}</div>
+                ${audioStreamOptions.length > 1 ? `<div class="audio-track-tabs" role="tablist" aria-label="${escapeHtml(t('audio_tracks_and_channels'))}" data-audio-track-tabs>${audioTrackTabs}</div>` : ''}
+                <div class="audio-track-list${audioStreamOptions.length > 1 ? ' is-tab-mode' : ' is-expanded'}" id="videoAudioTrackList" data-audio-track-list>${audioTrackRows}</div>
               </div>
               <div class="audio-graph-frame">
                 <canvas id="audioGraph" class="audio-graph audio-graph-vertical" role="img" aria-label="${escapeHtml(t('audio_live_monitor'))}" width="${audioOverlayInViewer ? '180' : '320'}" height="${audioOverlayInViewer ? '220' : '320'}"></canvas>
@@ -492,6 +492,27 @@ function mediaViewer(asset, options = {}) {
 
   if (isAudio(asset)) {
     const audioToolsMode = options.audioToolsMode === true;
+    const audioTrackCards = audioStreamOptions.map((track, index) => {
+      const channelLabels = Array.isArray(track.channelLabels) && track.channelLabels.length
+        ? track.channelLabels
+        : Array.from({ length: Math.max(0, Number(track.channels) || 0) }, (_value, channelIndex) => `CH ${channelIndex + 1}`);
+      const layout = String(track.layoutLabel || `${Number(track.channels) || 0}ch`);
+      const detail = [String(track.language || 'und').trim().toUpperCase(), String(track.codec || '').trim().toUpperCase(), Number(track.sampleRate) > 0 ? `${Math.round(Number(track.sampleRate) / 1000)} kHz` : ''].filter(Boolean).join(' • ');
+      return `
+        <div class="audio-track-card${index === 0 ? ' is-monitoring' : ''}" id="audioAssetTrackCard${index}" role="button" tabindex="0" aria-pressed="${index === 0 ? 'true' : 'false'}" data-audio-track-order="${index}" data-audio-stream-index="${escapeHtml(String(track.index))}" data-audio-channel-count="${Math.max(1, Number(track.channels) || 2)}">
+          <div class="audio-track-index">A${index + 1}</div>
+          <div class="audio-track-info">
+            <strong>${escapeHtml(track.title || `${t('audio_track')} ${index + 1}`)}</strong>
+            <span class="audio-track-metadata">${escapeHtml(detail)}</span>
+            <div class="audio-track-channel-labels">${channelLabels.map((label) => `<span>${escapeHtml(label)}</span>`).join('')}</div>
+          </div>
+          <div class="audio-track-state">
+            <span class="audio-layout-badge">${escapeHtml(layout)}</span>
+            <span class="audio-monitor-badge${index === 0 ? ' is-active' : ''}" data-audio-track-state>${escapeHtml(index === 0 ? t('audio_monitoring') : t('audio_listen'))}</span>
+          </div>
+        </div>
+      `;
+    }).join('');
     return `
       ${audioToolsMode ? '<div class="video-top-layout audio-tools-top-layout"><div class="video-main-col">' : ''}
       <div class="viewer-resizable audio-viewer-resizable" data-viewer-loading="audio">
@@ -538,8 +559,9 @@ function mediaViewer(asset, options = {}) {
       <div class="audio-side-col">
       <div class="audio-tools">
         <div class="audio-tools-header">
-          <strong>${t('audio_channels')}</strong>
+          <strong>${t('audio_tracks_and_channels')}</strong>
         </div>
+        ${audioTrackCards ? `<div class="audio-track-browser"><div class="audio-track-list is-expanded" data-audio-track-list>${audioTrackCards}</div></div>` : ''}
         <div class="audio-graph-frame">
           <canvas id="audioGraph" class="audio-graph" width="900" height="240"></canvas>
           <div class="audio-graph-controls-box">

@@ -598,6 +598,10 @@ body.video-tools-page-mode #panelDetail .media-tools-workspace .media-tools-audi
   background: var(--media-tool-action-hover-bg);
 }
 
+.media-tools-workspace .media-tools-audio-panel .audio-tools-header[data-audio-track-layout]:hover {
+  border-radius: 8px;
+}
+
 .media-tools-workspace .media-tools-audio-panel .audio-track-list.is-tab-mode .audio-track-card:hover,
 .media-tools-workspace .media-tools-audio-panel .audio-track-list.is-tab-mode .audio-track-card.is-monitoring:hover {
   border-color: #778397;

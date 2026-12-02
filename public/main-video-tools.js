@@ -97,6 +97,7 @@ function initAudioTools(mediaEl, asset, root = document) {
 
   const setTrackListExpanded = (expanded) => {
     const next = Boolean(expanded);
+    if (trackCards.length <= 1) return;
     trackList?.closest('.collapsible-section')?.classList.remove('collapsed');
     trackList?.classList.toggle('is-tab-mode', !next);
     trackList?.classList.toggle('is-expanded', next);
@@ -119,7 +120,7 @@ function initAudioTools(mediaEl, asset, root = document) {
   };
   trackLayoutHead?.addEventListener('click', toggleTrackLayout);
   trackLayoutHead?.addEventListener('keydown', onTrackLayoutKeyDown);
-  setTrackListExpanded(false);
+  if (trackLayoutHead && trackCards.length > 1) setTrackListExpanded(false);
   const hintedChannels = Number(mediaEl.dataset.audioChannels || 0);
   const channelCount = Math.max(1, Math.min(64, hintedChannels || source.channelCount || 2));
   graphCanvas.classList.remove('audio-graph-low-ch', 'audio-graph-mono-ch');
@@ -216,20 +217,25 @@ function initAudioTools(mediaEl, asset, root = document) {
   const updateTrackCards = (order, status = '') => {
     trackCards.forEach((card) => {
       const cardOrder = Number(card.dataset.audioTrackOrder);
-      const active = cardOrder === order && status !== 'error';
+      const isTarget = cardOrder === order;
+      const active = cardOrder === activeTrackOrder;
+      const failed = isTarget && status === 'error';
       card.classList.toggle('is-monitoring', active);
-      card.classList.toggle('is-loading', status === 'loading' && active);
-      card.setAttribute('aria-pressed', String(active && status !== 'error'));
-      card.setAttribute('aria-disabled', status === 'loading' && active ? 'true' : 'false');
+      card.classList.toggle('is-loading', isTarget && status === 'loading');
+      card.classList.toggle('is-error', failed);
+      card.setAttribute('aria-pressed', String(active));
+      card.setAttribute('aria-disabled', isTarget && status === 'loading' ? 'true' : 'false');
       const state = card.querySelector('[data-audio-track-state]');
       if (!state) return;
-      state.classList.toggle('is-active', active && status !== 'error');
-      state.textContent = active
-        ? (status === 'loading' ? t('audio_preview_loading') : (status === 'error' ? t('audio_preview_failed') : t('audio_monitoring')))
-        : t('audio_listen');
+      state.classList.toggle('is-active', active);
+      state.classList.toggle('is-error', failed);
+      state.textContent = failed
+        ? t('audio_preview_failed')
+        : (isTarget && status === 'loading' ? t('audio_preview_loading') : (active ? t('audio_monitoring') : t('audio_listen')));
     });
+    const visibleTrackOrder = status === 'loading' || status === 'error' ? order : activeTrackOrder;
     trackTabButtons.forEach((tab) => {
-      const active = Number(tab.dataset.audioTrackTab) === activeTrackOrder;
+      const active = Number(tab.dataset.audioTrackTab) === visibleTrackOrder;
       tab.classList.toggle('is-active', active);
       tab.classList.toggle('is-loading', Number(tab.dataset.audioTrackTab) === order && status === 'loading');
       tab.setAttribute('aria-selected', active ? 'true' : 'false');
