@@ -12,7 +12,7 @@ OFFICE_URL="${OFFICE_URL:-https://officebelgelik.trt.net.tr}"
 DIRECT_APP_URL="${DIRECT_APP_URL:-http://127.0.0.1:3000}"
 DIRECT_OFFICE_URL="${DIRECT_OFFICE_URL:-http://127.0.0.1:8082}"
 DIRECT_KEYCLOAK_URL="${DIRECT_KEYCLOAK_URL:-http://127.0.0.1:8081}"
-ELASTIC_URL="${ELASTIC_URL:-http://127.0.0.1:9200}"
+ELASTIC_URL="${ELASTIC_URL:-}"
 REPORT_DIR="${REPORT_DIR:-deploy/reports}"
 TIMING_RUNS="${TIMING_RUNS:-5}"
 LOG_TAIL="${LOG_TAIL:-160}"
@@ -317,12 +317,27 @@ else
 fi
 
 section "Elasticsearch"
-file="$(curl_timing elastic-health "${ELASTIC_URL}/_cluster/health?pretty")"
-code_block "${file}"
-file="$(curl_timing elastic-indices "${ELASTIC_URL}/_cat/indices?v")"
-code_block "${file}"
-file="$(curl_timing elastic-assets-search "${ELASTIC_URL}/mam_assets/_search?size=0&pretty")"
-code_block "${file}"
+elastic_capture() {
+  local name="$1"
+  local endpoint="$2"
+  if [[ -n "${ELASTIC_URL}" ]]; then
+    run_capture "${name}" curl --fail --silent --show-error --connect-timeout 5 --max-time 15 \
+      -w "\\nstatus=%{http_code} total=%{time_total}s\\n" "${ELASTIC_URL%/}${endpoint}"
+  else
+    run_capture "${name}" docker exec kaisha-elasticsearch curl --fail --silent --show-error \
+      --connect-timeout 5 --max-time 15 \
+      -w "\\nstatus=%{http_code} total=%{time_total}s\\n" "http://127.0.0.1:9200${endpoint}"
+  fi
+}
+for endpoint in "/_cluster/health?pretty" "/_cat/indices?v" "/mam_assets/_search?size=0&pretty"; do
+  name="elastic-$(printf '%s' "${endpoint}" | tr -cs 'a-zA-Z0-9' '-')"
+  if file="$(elastic_capture "${name}" "${endpoint}")"; then
+    record "PASS" "Elasticsearch ${endpoint}"
+  else
+    record "FAIL" "Elasticsearch ${endpoint}"
+  fi
+  code_block "${file}"
+done
 
 section "OnlyOffice"
 file="$(curl_timing office-root "${DIRECT_OFFICE_URL}/")"

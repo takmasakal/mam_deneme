@@ -9,8 +9,7 @@ services:
       discovery.type: single-node
       xpack.security.enabled: "false"
       ES_JAVA_OPTS: "-Xms512m -Xmx512m"
-    ports:
-      - "9200:9200"
+    # Elasticsearch is reached through the Docker network, never a host port.
     volumes:
       - es_data:/usr/share/elasticsearch/data
 
