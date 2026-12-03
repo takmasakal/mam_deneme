@@ -61,26 +61,23 @@ function createAuthContextService(deps = {}) {
   }
 
   function buildUserContextFromRequest(req) {
-    const apiTokenContext = buildApiTokenUserContext(req?.__mamApiTokenUsername);
+    const verified = req?.__mamVerifiedAuth;
+    const apiTokenContext = verified?.kind === 'api-key'
+      ? buildApiTokenUserContext(req?.__mamApiTokenUsername)
+      : null;
     if (apiTokenContext) return apiTokenContext;
 
+    const identityRequest = { headers: verified?.kind === 'session' ? verified.headers : {} };
+
     const usernameRaw =
-      getHeaderString(req, 'x-forwarded-user') ||
-      getHeaderString(req, 'x-auth-request-user');
+      getHeaderString(identityRequest, 'x-auth-request-user');
     const emailRaw =
-      getHeaderString(req, 'x-forwarded-email') ||
-      getHeaderString(req, 'x-auth-request-email');
+      getHeaderString(identityRequest, 'x-auth-request-email');
     const preferred =
-      getHeaderString(req, 'x-forwarded-preferred-username') ||
-      getHeaderString(req, 'x-auth-request-preferred-username');
+      getHeaderString(identityRequest, 'x-auth-request-preferred-username');
     const groupsRaw =
-      getHeaderString(req, 'x-forwarded-groups') ||
-      getHeaderString(req, 'x-auth-request-groups');
-    const accessToken =
-      getHeaderString(req, 'x-forwarded-access-token') ||
-      getHeaderString(req, 'x-auth-request-access-token') ||
-      String(req?.headers?.authorization || '').replace(/^Bearer\s+/i, '').trim();
-    const tokenPayload = decodeJwtPayload(accessToken) || {};
+      getHeaderString(identityRequest, 'x-auth-request-groups');
+    const tokenPayload = verified?.kind === 'oidc' ? verified.payload : {};
     const tokenUsername = String(tokenPayload.preferred_username || tokenPayload.username || '').trim();
     const tokenEmail = String(tokenPayload.email || '').trim();
     const tokenName = String(tokenPayload.name || tokenPayload.given_name || '').trim();
@@ -91,7 +88,8 @@ function createAuthContextService(deps = {}) {
     const uuidLike = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     const effectiveEmail = emailRaw || tokenEmail;
     const localFromEmail = effectiveEmail.includes('@') ? effectiveEmail.split('@')[0] : '';
-    const username = preferred || tokenUsername || (!uuidLike.test(usernameRaw) ? usernameRaw : '') || localFromEmail;
+    const username = preferred || tokenUsername || (!uuidLike.test(usernameRaw) ? usernameRaw : '') || localFromEmail
+      || String(tokenPayload.sub || usernameRaw || '').trim();
     const displayName = (!uuidLike.test(usernameRaw) ? usernameRaw : '') || tokenName || username || localFromEmail;
     const groups = groupsRaw
       .split(/[,\n;]+/)

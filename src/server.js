@@ -38,6 +38,7 @@ const { createMediaArtifactService } = require('./services/mediaArtifactService'
 const { createBackupService } = require('./services/backupService');
 const { createKeycloakService } = require('./services/keycloakService');
 const { createAuthContextService } = require('./services/authContextService');
+const { createApiAuthenticationService } = require('./services/apiAuthenticationService');
 const { createEffectivePermissionService } = require('./services/effectivePermissionService');
 const { createMePayloadService } = require('./services/mePayloadService');
 const { createAuthMiddlewareService } = require('./services/authMiddlewareService');
@@ -299,6 +300,7 @@ app.get(['/admin.html', '/admin-v2'], (req, res) => {
   res.redirect(308, `/admin${query}`);
 });
 app.use(express.static(path.join(__dirname, '..', 'public')));
+app.use('/uploads', (req, res, next) => apiAuthenticationService.authenticate(req, res, next));
 app.use('/uploads', secureUploadAssetAccess);
 app.use('/uploads', auditUploadDownloadRequest);
 app.use('/uploads', express.static(UPLOADS_DIR, {
@@ -580,8 +582,6 @@ const KEYCLOAK_ADMIN_CLIENT_ID = process.env.KEYCLOAK_ADMIN_CLIENT_ID || 'admin-
 const API_TOKEN_USERNAME = String(process.env.MAM_API_TOKEN_USERNAME || '').trim();
 const OAUTH2_PROXY_CLIENT_ID = process.env.OAUTH2_PROXY_CLIENT_ID || 'mam-web';
 const USE_OAUTH2_PROXY = String(process.env.USE_OAUTH2_PROXY || 'false').trim().toLowerCase() === 'true';
-const DIRECT_APP_PORT = String(process.env.DIRECT_APP_PORT || process.env.MAM_DIRECT_APP_PORT || '3001').trim();
-const DIRECT_API_TOKEN_REQUIRED = String(process.env.MAM_DIRECT_API_TOKEN_REQUIRED ?? 'true').trim().toLowerCase() !== 'false';
 const OFFICE_EDITOR_PROVIDER = ['onlyoffice', 'libreoffice'].includes(String(process.env.OFFICE_EDITOR_PROVIDER || '').trim().toLowerCase())
   ? String(process.env.OFFICE_EDITOR_PROVIDER || '').trim().toLowerCase()
   : 'none';
@@ -686,24 +686,6 @@ function buildRealmJwksUrl(baseUrl, realm = KEYCLOAK_REALM) {
   return `${issuerUrl}/protocol/openid-connect/certs`;
 }
 
-function normalizeIssuerPath(value) {
-  const raw = String(value || '').trim();
-  if (!raw) return '';
-  try {
-    const parsed = new URL(raw);
-    return parsed.pathname.replace(/\/+$/, '');
-  } catch (_error) {
-    return raw.replace(/\/+$/, '');
-  }
-}
-
-function getExpectedIssuerPath(settings) {
-  const configuredIssuerPath = normalizeIssuerPath(settings?.oidcIssuerUrl || '');
-  if (configuredIssuerPath) return configuredIssuerPath;
-  const realmPath = normalizeIssuerPath(buildRealmIssuerUrl(KEYCLOAK_INTERNAL_URL));
-  if (realmPath) return realmPath;
-  return `/realms/${encodeURIComponent(KEYCLOAK_REALM)}`;
-}
 
 function getPreferredOidcJwksUrls(settings) {
   return Array.from(new Set([
@@ -725,27 +707,7 @@ function resolveRequestHost(req) {
   return String(req.get('host') || 'localhost').trim() || 'localhost';
 }
 
-function hostWithoutPort(host) {
-  const raw = String(host || '').trim();
-  if (!raw) return '';
-  if (raw.startsWith('[')) {
-    const closingBracket = raw.indexOf(']');
-    return closingBracket >= 0 ? raw.slice(0, closingBracket + 1) : raw;
-  }
-  return raw.split(':')[0];
-}
 
-function getRequestDerivedOidcSettings(settings, req) {
-  const host = hostWithoutPort(resolveRequestHost(req));
-  if (!host) return settings;
-  const keycloakPublicPort = String(process.env.KEYCLOAK_PUBLIC_PORT || '8081').trim() || '8081';
-  const publicKeycloakBaseUrl = `${resolveRequestProtocol(req)}://${host}:${keycloakPublicPort}`;
-  return {
-    ...settings,
-    oidcIssuerUrl: buildRealmIssuerUrl(publicKeycloakBaseUrl),
-    oidcJwksUrl: buildRealmJwksUrl(publicKeycloakBaseUrl)
-  };
-}
 
 function buildLogoutUrl() {
   if (!USE_OAUTH2_PROXY) return '/';
@@ -5924,59 +5886,6 @@ async function saveUserPermissionsSettings(settings) {
   return settings;
 }
 
-function getBearerFromRequest(req) {
-  return String(req.headers?.authorization || '').replace(/^Bearer\s+/i, '').trim();
-}
-
-function getApiKeyFromRequest(req) {
-  return getHeaderString(req, 'x-api-token') || getHeaderString(req, 'x-mam-api-token');
-}
-
-function hasAuthenticatedUpstreamUser(req) {
-  return Boolean(
-    getHeaderString(req, 'x-forwarded-user') ||
-    getHeaderString(req, 'x-auth-request-user')
-  );
-}
-
-function getRawRequestHost(req) {
-  return String(req.get?.('host') || req.headers?.host || '').trim();
-}
-
-function getHostPort(host) {
-  const raw = String(host || '').trim();
-  if (!raw) return '';
-  if (raw.startsWith('[')) {
-    const closingBracket = raw.indexOf(']');
-    return closingBracket >= 0 && raw[closingBracket + 1] === ':' ? raw.slice(closingBracket + 2) : '';
-  }
-  const parts = raw.split(':');
-  return parts.length > 1 ? parts.pop() : '';
-}
-
-function normalizeRemoteAddress(address) {
-  return String(address || '')
-    .replace(/^::ffff:/, '')
-    .replace(/^::1$/, '127.0.0.1')
-    .trim();
-}
-
-function isDockerGatewayAddress(address) {
-  const remote = normalizeRemoteAddress(address);
-  if (!remote) return false;
-  if (remote === '127.0.0.1') return true;
-  if (/^172\.(1[6-9]|2\d|3[0-1])\.\d+\.1$/.test(remote)) return true;
-  if (/^10\.\d+\.\d+\.1$/.test(remote)) return true;
-  if (/^192\.168\.\d+\.1$/.test(remote)) return true;
-  return false;
-}
-
-function isDirectAppRequest(req) {
-  if (!DIRECT_API_TOKEN_REQUIRED) return false;
-  const rawHostPort = getHostPort(getRawRequestHost(req));
-  if (DIRECT_APP_PORT && rawHostPort === DIRECT_APP_PORT) return true;
-  return isDockerGatewayAddress(req.socket?.remoteAddress);
-}
 
 function decodeJwtPart(part) {
   const b64 = String(part || '').replace(/-/g, '+').replace(/_/g, '/');
@@ -6013,7 +5922,7 @@ async function getOidcJwks(jwksUrl, forceRefresh = false) {
     return cached.keys;
   }
 
-  const response = await fetch(cacheKey);
+  const response = await fetch(cacheKey, { redirect: 'error', signal: AbortSignal.timeout(5000) });
   if (!response.ok) {
     throw new Error(`JWKS fetch failed (${response.status})`);
   }
@@ -6043,12 +5952,12 @@ function verifyJwtSignatureWithJwk(tokenSignedPart, signatureB64Url, jwk) {
 
 function validateJwtClaims(payload, settings) {
   const now = Math.floor(Date.now() / 1000);
-  if (payload?.exp && now >= Number(payload.exp)) return 'Token expired';
+  if (typeof payload?.exp !== 'number' || !Number.isFinite(payload.exp) || now >= payload.exp) return 'Token expired';
   if (payload?.nbf && now < Number(payload.nbf)) return 'Token not active yet';
 
-  const expectedIssuerPath = getExpectedIssuerPath(settings);
-  const actualIssuerPath = normalizeIssuerPath(payload?.iss || '');
-  if (expectedIssuerPath && actualIssuerPath !== expectedIssuerPath) return 'Invalid token issuer';
+  const trustedIssuers = [settings.oidcIssuerUrl, buildRealmIssuerUrl(KEYCLOAK_PUBLIC_URL), buildRealmIssuerUrl(KEYCLOAK_INTERNAL_URL)]
+    .map((value) => String(value || '').trim()).filter(Boolean);
+  if (!trustedIssuers.includes(String(payload?.iss || ''))) return 'Invalid token issuer';
 
   const audienceRaw = String(settings.oidcAudience || '').trim();
   if (audienceRaw) {
@@ -6096,71 +6005,17 @@ async function verifyOidcBearerToken(token, settings) {
   return decoded.payload;
 }
 
-async function maybeRequireApiToken(req, res, next) {
-  if (!req.path.startsWith('/api/')) return next();
-  if (!USE_OAUTH2_PROXY) return next();
-  const directAppRequest = isDirectAppRequest(req);
-  if (!directAppRequest && /^\/api\/assets\/[^/]+\/office-config$/.test(req.path)) return next();
-  if (/^\/api\/assets\/[^/]+\/office-document$/.test(req.path)) return next();
-  if (/^\/api\/assets\/[^/]+\/office-callback$/.test(req.path)) return next();
-  try {
-    const settings = await getAdminSettings();
-    const tokenProtectionEnabled = Boolean(settings.apiTokenEnabled) || directAppRequest;
-    if (!tokenProtectionEnabled) return next();
-    if (!directAppRequest && hasAuthenticatedUpstreamUser(req)) return next();
-
-    const bearer = String(getBearerFromRequest(req) || '');
-    if (settings.oidcBearerEnabled && bearer && bearer.includes('.')) {
-      try {
-        await verifyOidcBearerToken(bearer, getRequestDerivedOidcSettings(settings, req));
-        return next();
-      } catch (error) {
-        if (AUTH_DEBUG) {
-          console.warn('[auth] OIDC bearer rejected', {
-            path: req.path,
-            host: resolveRequestHost(req),
-            message: String(error.message || 'Invalid bearer token')
-          });
-        }
-        return res.status(401).json({ error: String(error.message || 'Invalid bearer token') });
-      }
-    }
-
-    const expected = String(settings.apiToken || '');
-    const apiKey = String(getApiKeyFromRequest(req) || '');
-    const fallback = bearer && !bearer.includes('.') ? bearer : '';
-    const given = apiKey || fallback;
-
-    if (!expected || !given) {
-      if (AUTH_DEBUG) {
-        console.warn('[auth] API token missing', {
-          path: req.path,
-          host: resolveRequestHost(req),
-          oidcBearerEnabled: Boolean(settings.oidcBearerEnabled),
-          hasBearer: Boolean(bearer)
-        });
-      }
-      return res.status(401).json({ error: 'Missing API token' });
-    }
-    const expectedBuf = Buffer.from(expected);
-    const givenBuf = Buffer.from(given);
-    if (expectedBuf.length !== givenBuf.length || !crypto.timingSafeEqual(expectedBuf, givenBuf)) {
-      return res.status(401).json({ error: 'Invalid API token' });
-    }
-    if (API_TOKEN_USERNAME) {
-      req.__mamApiTokenUsername = API_TOKEN_USERNAME;
-    }
-    return next();
-  } catch (_error) {
-    return res.status(500).json({ error: 'Failed to validate API token' });
-  }
-}
+const apiAuthenticationService = createApiAuthenticationService({
+  getSettings: getAdminSettings,
+  verifyBearer: verifyOidcBearerToken,
+  apiTokenUsername: API_TOKEN_USERNAME
+});
 
 function generateApiToken() {
   return crypto.randomBytes(24).toString('base64url');
 }
 
-app.use(maybeRequireApiToken);
+app.use(apiAuthenticationService.authenticate);
 
 app.use((req, res, next) => {
   const startedAt = Date.now();
