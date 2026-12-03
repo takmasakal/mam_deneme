@@ -114,7 +114,7 @@ print_urls() {
   echo "  MAM browser:      http://${PUBLIC_HOST}:3000"
   echo "  Mobile/API:       http://${PUBLIC_HOST}:3001"
   echo "  Keycloak:         http://${PUBLIC_HOST}:8081"
-  echo "  Elasticsearch:    http://${PUBLIC_HOST}:9200"
+  echo "  Elasticsearch:    Docker network only (no host port)"
   echo "  Postgres:         ${PUBLIC_HOST}:5432"
   if [[ "${provider,,}" == "onlyoffice" && "${enable_onlyoffice,,}" == "true" ]]; then
     echo "  OnlyOffice:       http://${PUBLIC_HOST}:8082"
