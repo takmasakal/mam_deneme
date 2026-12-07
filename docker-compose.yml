@@ -20,7 +20,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: mam_mvp
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -95,7 +95,7 @@ services:
       OLLAMA_METADATA_TIMEOUT_MS: ${OLLAMA_METADATA_TIMEOUT_MS:-600000}
       OLLAMA_METADATA_KEEP_ALIVE: ${OLLAMA_METADATA_KEEP_ALIVE:-10m}
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     volumes:
       - ./uploads:/app/uploads
       - ./mountvolume/backup:/mountvolume/backup

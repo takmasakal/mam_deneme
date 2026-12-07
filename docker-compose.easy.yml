@@ -19,7 +19,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: mam_mvp
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -78,7 +78,7 @@ services:
       RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/mountvolume/backup/restic-repo}
       RESTIC_PASSWORD: ${RESTIC_PASSWORD:-metmam-local-restic-change-me}
     ports:
-      - "3001:3000"
+      - "127.0.0.1:3001:3000"
     volumes:
       - ./uploads:/app/uploads
       - ./mountvolume/backup:/mountvolume/backup
