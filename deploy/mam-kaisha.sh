@@ -7,6 +7,20 @@ cd "${ROOT_DIR}"
 ENV_FILE="deploy/.env.kaisha"
 BASE_COMPOSE="docker-compose.yml"
 KAISHA_COMPOSE="docker-compose.kaisha.yml"
+COMPOSE_FILES=(-f "${BASE_COMPOSE}" -f "${KAISHA_COMPOSE}")
+
+configure_local_compose_override() {
+  local override="${KAISHA_COMPOSE_OVERRIDE-${HOME}/.config/belgelik-oauth-tls/compose.override.yml}"
+  [[ -n "${override}" ]] || return 0
+  if [[ ! -e "${override}" && ! -L "${override}" && -z "${KAISHA_COMPOSE_OVERRIDE+x}" ]]; then
+    return 0
+  fi
+  if [[ ! -f "${override}" || ! -r "${override}" || ! -s "${override}" ]]; then
+    echo "ERROR: Kaisha Compose override is missing, empty or unreadable: ${override}" >&2
+    return 1
+  fi
+  COMPOSE_FILES+=(-f "${override}")
+}
 
 detect_docker_cmd() {
   if docker info >/dev/null 2>&1; then echo docker; return; fi
@@ -56,12 +70,18 @@ dc() {
     echo "Docker daemon is not reachable. Start Docker or use sudo."
     exit 1
   fi
-  local profile_args=()
+  local compose_args=(--env-file "${ENV_FILE}" "${COMPOSE_FILES[@]}")
   if [[ "${S3_SHARING_ENABLED:-false}" == "true" ]]; then
-    profile_args+=(--profile s3-sharing)
+    compose_args+=(--profile s3-sharing)
   fi
   # shellcheck disable=SC2086
-  ${DOCKER_CMD} compose --env-file "${ENV_FILE}" -f "${BASE_COMPOSE}" -f "${KAISHA_COMPOSE}" "${profile_args[@]}" "$@"
+  ${DOCKER_CMD} compose "${compose_args[@]}" "$@"
+}
+
+preflight_local_compose_override() {
+  if (( ${#COMPOSE_FILES[@]} > 4 )); then
+    dc config --quiet
+  fi
 }
 
 ensure_external_volumes() {
@@ -336,10 +356,19 @@ Usage:
   ./deploy/mam-kaisha.sh maintenance-off
   ./deploy/mam-kaisha.sh maintenance-status
   ./deploy/mam-kaisha.sh maintenance-restart
+
+Optional local Compose override:
+  ~/.config/belgelik-oauth-tls/compose.override.yml is read when present.
+  Set KAISHA_COMPOSE_OVERRIDE to choose another path, or to an empty value to disable it.
 HELP
 }
 
 cmd="${1:-}"
+case "${cmd}" in
+  build|up|down|restart|ps|logs|version|maintenance-restart)
+    configure_local_compose_override
+    ;;
+esac
 case "${cmd}" in
   init)
     shift || true
@@ -347,6 +376,7 @@ case "${cmd}" in
     ;;
   build)
     ensure_init
+    preflight_local_compose_override
     ensure_s3_share_credentials_key
     ensure_external_volumes
     export_build_metadata
@@ -367,6 +397,7 @@ case "${cmd}" in
     done
     export S3_SHARING_ENABLED
     ensure_init
+    preflight_local_compose_override
     ensure_s3_share_credentials_key
     ensure_external_volumes
     export_build_metadata
@@ -433,6 +464,7 @@ case "${cmd}" in
     done
     export S3_SHARING_ENABLED
     ensure_init
+    preflight_local_compose_override
     ensure_s3_share_credentials_key
     ensure_external_volumes
     export_build_metadata

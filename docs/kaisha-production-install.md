@@ -183,6 +183,26 @@ TORCH_WHEEL_INDEX_URL=
 
 Kaisha production ayarlari `docker-compose.kaisha.yml` ile override edilir.
 
+### Yerel TLS Ek Ayari
+
+Kurum tarafindaki TLS zinciri henuz tamamlanamiyorsa mevcut
+`~/.config/belgelik-oauth-tls/compose.override.yml` dosyasi, ayni kullanici ile
+calistirilan `./deploy/mam-kaisha.sh up -s3` ve `restart -s3` islemlerinde
+otomatik kullanilir. Dosya yoksa standart kurulum degismez. Farkli bir yol icin
+`KAISHA_COMPOSE_OVERRIDE=/mutlak/yol/compose.override.yml` kullanilir.
+Acikca belirtilen dosya eksik, bos veya okunamiyorsa deploy durur.
+
+Ek dosya sadece `oauth2-proxy` servisine dogrulanmis DV R36 PEM'ini salt okunur
+baglamali; `OAUTH2_PROXY_PROVIDER_CA_FILES` bu dosyayi gostermeli ve
+`OAUTH2_PROXY_USE_SYSTEM_TRUST_STORE=true` kalmali. TLS dogrulamasini kapatmayin.
+Gecici mobil test override'i gerekli degildir. PFX ve ozel anahtari repoya veya
+Docker build context'ine koymayin.
+
+Kurum ucu normal CA deposuyla eksiksiz dogrulaninca ek dosyayi devre disi birakin:
+`KAISHA_COMPOSE_OVERRIDE= ./deploy/mam-kaisha.sh up -s3`. Web ve Cep
+girislerini dogruladiktan sonra dosyayi varsayilan konumdan kaldirin; aksi halde
+sonraki deploy dosyayi tekrar kullanir.
+
 Temel public URL'ler:
 
 ```env
