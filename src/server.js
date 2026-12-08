@@ -6008,7 +6008,10 @@ async function verifyOidcBearerToken(token, settings) {
 const apiAuthenticationService = createApiAuthenticationService({
   getSettings: getAdminSettings,
   verifyBearer: verifyOidcBearerToken,
-  apiTokenUsername: API_TOKEN_USERNAME
+  apiTokenUsername: API_TOKEN_USERNAME,
+  logDiagnostic: process.env.MAM_API_AUTH_DIAGNOSTICS === 'true'
+    ? (entry) => console.warn(JSON.stringify(entry))
+    : null
 });
 
 function generateApiToken() {

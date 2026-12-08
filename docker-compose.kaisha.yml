@@ -21,6 +21,7 @@ services:
     container_name: kaisha-app
     environment:
       KEYCLOAK_PUBLIC_URL: ${PUBLIC_KEYCLOAK_URL}
+      MAM_API_AUTH_DIAGNOSTICS: ${MAM_API_AUTH_DIAGNOSTICS:-false}
 
   oauth2-proxy:
     container_name: kaisha-oauth2-proxy
