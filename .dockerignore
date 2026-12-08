@@ -9,6 +9,7 @@ data
 data/**
 .env
 .env.*
+ssl/
 docker-compose.yml
 Bilgiler
 keycloak-theme

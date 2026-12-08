@@ -8,6 +8,7 @@ node_modules/
 deploy/.env.easy
 deploy/.env.rpi
 deploy/secrets/
+/ssl/
 
 # Runtime/generated data
 uploads/
