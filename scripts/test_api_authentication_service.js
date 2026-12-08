@@ -7,10 +7,8 @@ async function run(headers = {}, options = {}, request = {}) {
   const service = createApiAuthenticationService({
     getSettings: async () => settings,
     apiTokenUsername: options.username ?? 'belgelik-api',
-    logDiagnostic: options.logDiagnostic,
     verifyBearer: async (token, actualSettings) => {
       assert.equal(actualSettings, settings);
-      if (options.verificationError) throw new Error(options.verificationError);
       if (token !== 'valid.signed.token') throw new Error('invalid signature');
       return options.payload ?? { sub: 'subject', preferred_username: 'member', groups: ['/staff'] };
     },
@@ -69,23 +67,6 @@ async function main() {
   assert.equal((await run({}, {}, { path: '/video.mp4', baseUrl: '/Uploads' })).res.statusCode, 401);
   assert.equal((await run({}, {}, { path: '/API/assets' })).res.statusCode, 401);
   assert.equal((await run({ authorization: 'Bearer valid.signed.token' }, {}, { path: '/video.mp4', baseUrl: '/uploads' })).passed, true);
-  const diagnostics = [];
-  const logDiagnostic = (entry) => diagnostics.push(entry);
-  await run({}, { logDiagnostic }, { path: '/api/me' });
-  await run({ authorization: 'Bearer sensitive.jwt.value', cookie: 'private-cookie' },
-    { logDiagnostic, verificationError: 'Invalid token issuer' });
-  await run({ authorization: 'Bearer sensitive.jwt.value' },
-    { logDiagnostic, verificationError: 'failure with private-key-or-url' });
-  await run({}, { logDiagnostic }, { path: '/api/assets/private-asset-id' });
-  await run({ authorization: 'Bearer valid.signed.token' }, { logDiagnostic });
-  assert.deepEqual(diagnostics, [
-    { event: 'api-auth-diagnostic', path: '/api/me', status: 401, reason: 'credentials_missing',
-      authorizationPresent: false, bearerPresent: false, apiKeyPresent: false, cookiePresent: false },
-    { event: 'api-auth-diagnostic', path: '/api/assets', status: 401, reason: 'bearer_issuer_mismatch',
-      authorizationPresent: true, bearerPresent: true, apiKeyPresent: false, cookiePresent: true },
-    { event: 'api-auth-diagnostic', path: '/api/assets', status: 401, reason: 'bearer_verification_error',
-      authorizationPresent: true, bearerPresent: true, apiKeyPresent: false, cookiePresent: false }
-  ]);
   console.log('API authentication regressions OK');
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -21,12 +21,13 @@ services:
     container_name: kaisha-app
     environment:
       KEYCLOAK_PUBLIC_URL: ${PUBLIC_KEYCLOAK_URL}
-      MAM_API_AUTH_DIAGNOSTICS: ${MAM_API_AUTH_DIAGNOSTICS:-false}
 
   oauth2-proxy:
     container_name: kaisha-oauth2-proxy
     environment:
       TZ: Europe/Istanbul
+      # Preserve the client's single Bearer header; the app validates JWTs and web sessions.
+      OAUTH2_PROXY_PASS_AUTHORIZATION_HEADER: "false"
       OAUTH2_PROXY_OIDC_ISSUER_URL: ${PUBLIC_KEYCLOAK_URL}/realms/${KEYCLOAK_REALM:-mam}
       OAUTH2_PROXY_REDEEM_URL: ${PUBLIC_KEYCLOAK_URL}/realms/${KEYCLOAK_REALM:-mam}/protocol/openid-connect/token
       OAUTH2_PROXY_LOGIN_URL: ${PUBLIC_KEYCLOAK_URL}/realms/${KEYCLOAK_REALM:-mam}/protocol/openid-connect/auth?ui_locales=tr
