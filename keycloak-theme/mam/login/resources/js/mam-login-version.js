@@ -1,1 +1,1 @@
-window.MAM_LOGIN_VERSION = 'v0.9.5';
+window.MAM_LOGIN_VERSION = 'v0.9.6';
