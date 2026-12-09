@@ -240,6 +240,8 @@ function mediaViewer(asset, options = {}) {
     const dashManifestAttr = dashManifestUrl ? ` data-dash-manifest="${escapeHtml(dashManifestUrl)}"` : '';
     const srcAttr = dashManifestUrl ? '' : ` src="${playbackSrc}"`;
     const nativeControlsAttr = customMode ? '' : ' controls';
+    const showPlaybackAudio = !audioSideLayout && !toolsWorkspace && !dashManifestUrl
+      && asset.canDownloadAsset && audioStreamOptions.length > 1;
     if (!asset.proxyUrl) {
       return `
         <div class="empty">${escapeHtml(t('proxy_required'))}</div>
@@ -365,6 +367,13 @@ function mediaViewer(asset, options = {}) {
               </div>
               `}
               <div class="player-toolbar-row">
+                ${showPlaybackAudio ? `
+                <select class="audio-track-language-select" data-playback-audio-track aria-label="${escapeHtml(t('playback_audio_language'))}">
+                  <option value="">${escapeHtml(t('playback_audio_default'))}</option>
+                  ${audioStreamOptions.map((track, order) => `<option value="${escapeHtml(String(track.index))}">${escapeHtml([
+                    `A${order + 1}`, String(track.language || 'und').toUpperCase(), track.title
+                  ].filter(Boolean).join(' - '))}</option>`).join('')}
+                </select>` : ''}
                 <div class="player-tools pro-tools">
                   <button type="button" id="playBtn" title="${t('play')}" aria-label="${t('play')}">▶</button>
                   <button type="button" id="reverseFrameBtn" title="${t('reverse_frame')}" aria-label="${t('reverse_frame')}">◀◀</button>

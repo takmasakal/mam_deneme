@@ -25,6 +25,81 @@
       initMediaViewerLoadingStates
     } = deps || {};
 
+    function initPlaybackAudioSelection(mediaEl, asset, root) {
+      const select = root.querySelector('[data-playback-audio-track]');
+      if (!select) return () => {};
+      const defaultUrl = mediaEl.getAttribute('src');
+      if (!defaultUrl) return () => {};
+      let currentValue = '';
+      let disposed = false;
+      let cancelSwitch = null;
+
+      function switchSource(url, position, wasPlaying) {
+        return new Promise((resolve, reject) => {
+          const playbackRate = mediaEl.playbackRate;
+          const timer = setTimeout(failed, 15000);
+          mediaEl.dataset.audioProxySwitching = '1';
+          function cleanup() {
+            clearTimeout(timer);
+            mediaEl.removeEventListener('loadedmetadata', ready);
+            mediaEl.removeEventListener('error', failed);
+            delete mediaEl.dataset.audioProxySwitching;
+            cancelSwitch = null;
+          }
+          function ready() {
+            cleanup();
+            mediaEl.playbackRate = playbackRate;
+            try { mediaEl.currentTime = Number.isFinite(mediaEl.duration) ? Math.min(position, mediaEl.duration) : position; } catch (_error) {}
+            if (wasPlaying) mediaEl.play().catch(() => {});
+            resolve();
+          }
+          function failed() {
+            cleanup();
+            reject(new Error(t('preview_not_available')));
+          }
+          cancelSwitch = failed;
+          mediaEl.addEventListener('loadedmetadata', ready);
+          mediaEl.addEventListener('error', failed);
+          mediaEl.src = url;
+          mediaEl.load();
+        });
+      }
+
+      const onChange = async () => {
+        const requested = select.value;
+        select.disabled = true;
+        const previousUrl = mediaEl.getAttribute('src') || defaultUrl;
+        let playback;
+        try {
+          const result = requested === '' ? null
+            : await api(`/api/assets/${encodeURIComponent(asset.id)}/audio-track-proxy/${encodeURIComponent(requested)}`);
+          if (disposed) return;
+          const url = requested === '' ? defaultUrl : result?.previewUrl;
+          if (!url) throw new Error(t('preview_not_available'));
+          playback = { position: Number(mediaEl.currentTime) || 0, playing: !mediaEl.paused && !mediaEl.ended };
+          await switchSource(url, playback.position, playback.playing);
+          currentValue = requested;
+        } catch (error) {
+          if (disposed) return;
+          if (playback) {
+            await switchSource(previousUrl, playback.position, playback.playing).catch(() => {});
+            if (disposed) return;
+          }
+          select.value = currentValue;
+          showShortcutToast?.(error.message || t('preview_not_available'), { type: 'error' });
+        } finally {
+          if (!disposed) select.disabled = false;
+        }
+      };
+
+      select.addEventListener('change', onChange);
+      return () => {
+        disposed = true;
+        select.removeEventListener('change', onChange);
+        cancelSwitch?.();
+      };
+    }
+
     function initAssetPlayer(asset, root = document, options = {}) {
       const mediaEl = root.querySelector('#assetMediaEl');
       const cleanups = [];
@@ -34,7 +109,8 @@
         if (isVideo(asset)) {
           let refreshingAsset = false;
           const onVideoError = async () => {
-            if (refreshingAsset) return;
+            if (refreshingAsset || mediaEl.dataset.audioProxySwitching === '1'
+              || (mediaEl.getAttribute('src') || '').includes('/audio-track-proxy/')) return;
             refreshingAsset = true;
             try {
               const refreshed = await api(`/api/assets/${asset.id}`);
@@ -51,6 +127,7 @@
           };
           mediaEl.addEventListener('error', onVideoError);
           cleanups.push(() => mediaEl.removeEventListener('error', onVideoError));
+          cleanups.push(initPlaybackAudioSelection(mediaEl, asset, root));
         }
         if (isVideo(asset)) {
           if (useMpegDashPlayerUI()) cleanups.push(initMpegDashPlayer(mediaEl, asset, root));

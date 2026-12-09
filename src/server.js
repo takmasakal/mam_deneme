@@ -36,6 +36,7 @@ const { createRemoteProcessingAdapter } = require('./services/remoteProcessingAd
 const uiTranslations = require('../public/i18n.json');
 const { createMediaArtifactService } = require('./services/mediaArtifactService');
 const { getAudioPreviewAssetId } = require('./services/audioTrackPreviewService');
+const { isAudioTrackProxyCachePath } = require('./services/audioTrackProxyService');
 const { createBackupService } = require('./services/backupService');
 const { createKeycloakService } = require('./services/keycloakService');
 const { createAuthContextService } = require('./services/authContextService');
@@ -3408,6 +3409,7 @@ async function findAssetForPublicUploadUrl(publicUrl) {
 
 async function secureUploadAssetAccess(req, res, next) {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  if (isAudioTrackProxyCachePath(req.path)) return res.status(404).end();
   const publicUrl = `/uploads/${String(req.path || '').replace(/^\/+/, '')}`;
   try {
     const row = await findAssetForPublicUploadUrl(publicUrl);

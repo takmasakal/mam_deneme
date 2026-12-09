@@ -6,6 +6,8 @@ const { createAdvancedSearchService } = require('../services/advancedSearchServi
 const { createAssetListQueryService } = require('../services/assetListQueryService');
 const { buildSearchableDcSql } = require('../services/assetSearchTextService');
 const { createAudioTrackPreviewService } = require('../services/audioTrackPreviewService');
+const { createAudioTrackProxyService, proxyError } = require('../services/audioTrackProxyService');
+const { createAudioTrackProxyHandler, resolveAudioTrackVersion } = require('./audioTrackProxy');
 const {
   subtitleLanguageKey,
   resolveSubtitleActiveByLang,
@@ -203,6 +205,66 @@ function registerAssetRoutes(app, deps) {
     if (mediaPath && fs.existsSync(mediaPath)) return mediaPath;
     return '';
   }
+
+  const audioTrackProxyService = createAudioTrackProxyService({ buildArtifactPath });
+  const uploadsRoot = () => path.resolve(publicUploadUrlToAbsolutePath('/uploads/'));
+  function safeTrackInput(candidate) {
+    if (!candidate) return '';
+    try {
+      const file = fs.realpathSync(candidate);
+      const root = fs.realpathSync(uploadsRoot());
+      return file.startsWith(root + path.sep) && fs.statSync(file).isFile() ? file : '';
+    } catch (_error) {
+      return '';
+    }
+  }
+
+  function activeAudioSource(row, selection) {
+    if (selection.useOriginal) return safeTrackInput(row.source_path) || safeTrackInput(publicUploadUrlToAbsolutePath(row.media_url));
+    return safeTrackInput(selection.version.snapshot_source_path);
+  }
+
+  app.get('/api/assets/:assetId/audio-track-proxy/:streamIndex', createAudioTrackProxyHandler({
+    loadVisibleAssetRow,
+    canDownloadAsset: (row, context) => assetAccessService.canDownloadAsset(row, context),
+    proxyService: audioTrackProxyService,
+    async resolveTarget(row) {
+      const { rows: versions } = await pool.query(
+        `SELECT * FROM asset_versions WHERE asset_id = $1
+         ORDER BY created_at ASC, CASE WHEN label = 'v1' THEN 0 ELSE 1 END, version_id ASC`, [row.id]
+      );
+      const selection = resolveAudioTrackVersion(row, versions);
+      if (!isVideoCandidate({ mimeType: selection.mimeType, fileName: selection.fileName })) {
+        throw proxyError(409, 'audio_track_version_not_video', 'The active version is not a video.');
+      }
+      const url = resolveStoredUrl(selection.proxyUrl, 'proxies');
+      // Non-original snapshots store their generated video proxy in snapshot_media_url.
+      // Do not silently substitute the asset's main proxy or a raw replacement file.
+      selection.proxyPath = selection.useOriginal || /-version-proxy\.mp4$/i.test(url)
+        ? safeTrackInput(publicUploadUrlToAbsolutePath(url)) : '';
+      selection.sourceIdentity = selection.useOriginal
+        ? [row.media_url, row.source_path, row.file_hash]
+        : [selection.version.snapshot_media_url, selection.version.snapshot_source_path];
+      return selection;
+    },
+    async resolveAudio(row, selection, streamIndex) {
+      const prepared = selection.useOriginal ? await audioPreviews.listPrepared(row) : [];
+      const match = prepared.find((track) => Number(track.index) === streamIndex);
+      const preview = match && safeTrackInput(publicUploadUrlToAbsolutePath(match.previewUrl));
+      if (preview) return { file: preview, map: '1:a:0', copyAudio: true, track: match };
+      const source = activeAudioSource(row, selection);
+      if (!source) throw proxyError(409, 'audio_track_source_missing',
+        'The independent audio track is unavailable for the active version. Restore the source and regenerate previews; mixed proxy audio cannot be separated.');
+      const tracks = await getMediaAudioStreamOptions(source);
+      const track = tracks.find((item) => Number(item.index) === streamIndex);
+      if (!track) throw proxyError(404, 'audio_track_not_found', 'Audio stream was not found in the active version.');
+      return { file: source, map: `1:${streamIndex}`, copyAudio: String(track.codec).toLowerCase() === 'aac', track };
+    },
+    presentTrack: (row, selection, track) => selection.useOriginal
+      ? applyAudioStreamOverrides([track], (Array.isArray(row.dc_metadata?.audioStreamOverrides) ? row.dc_metadata.audioStreamOverrides : [])
+        .filter((item) => Number(item?.index) === Number(track.index)))[0]
+      : track
+  }));
 
   function resolveAssetDurationSeconds(row = {}) {
     const versionId = String(row.default_version_id || '').trim();
@@ -1857,7 +1919,10 @@ function registerAssetRoutes(app, deps) {
         if (preferredVersion.snapshotMediaUrl && String(asset.mimeType || '').toLowerCase().startsWith('image/')) {
           asset.proxyUrl = preferredVersion.snapshotThumbnailUrl || preferredVersion.snapshotMediaUrl;
         } else if (preferredVersion.snapshotMediaUrl && String(asset.mimeType || '').toLowerCase().startsWith('video/')) {
-          asset.proxyUrl = preferredVersion.snapshotMediaUrl;
+          if (preferredVersion.versionId !== asset.originalVersionId) {
+            asset.proxyUrl = preferredVersion.snapshotMediaUrl;
+            asset.audioStreamOptions = await getMediaAudioStreamOptions(safeTrackInput(preferredVersion.snapshotSourcePath));
+          }
         } else if (preferredVersion.snapshotMediaUrl) {
           asset.proxyUrl = '';
         }
