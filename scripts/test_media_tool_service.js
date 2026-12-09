@@ -66,7 +66,7 @@ async function run() {
   assert(buildMediaTranscodeArgs('/in.mov', '/out.mp4', { profile: 'video-h264' }).includes('libx264'));
   assert.deepStrictEqual(
     buildMediaTranscodeArgs('/in.mov', '/out.m4a', { profile: 'audio-monitor', audioStreamIndex: 3 }),
-    ['-y', '-i', '/in.mov', '-map', '0:3', '-vn', '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', '160k', '-movflags', '+faststart', '/out.m4a']
+    ['-y', '-i', '/in.mov', '-map', '0:3', '-vn', '-c:a', 'aac', '-ar', '48000', '-b:a', '256k', '-movflags', '+faststart', '/out.m4a']
   );
   assert.throws(() => buildMediaTranscodeArgs('/in', '/out', { profile: 'audio-monitor' }), /audioStreamIndex/);
   assert.throws(() => buildMediaTranscodeArgs('/in', '/out', { profile: 'arbitrary' }), /Unsupported media transcode profile/);

@@ -35,6 +35,7 @@ const { createAssetShareService } = require('./services/assetShareService');
 const { createRemoteProcessingAdapter } = require('./services/remoteProcessingAdapter');
 const uiTranslations = require('../public/i18n.json');
 const { createMediaArtifactService } = require('./services/mediaArtifactService');
+const { getAudioPreviewAssetId } = require('./services/audioTrackPreviewService');
 const { createBackupService } = require('./services/backupService');
 const { createKeycloakService } = require('./services/keycloakService');
 const { createAuthContextService } = require('./services/authContextService');
@@ -3399,11 +3400,9 @@ async function findAssetForPublicUploadUrl(publicUrl) {
   // intentionally not stored as the asset's primary proxy URL, so resolve
   // their owner from the strict filename contract before applying the normal
   // asset visibility check in secureUploadAssetAccess().
-  const monitorMatch = safeUrl.match(
-    /^\/uploads\/\d{4}\/\d{1,2}\/\d{1,2}\/previews\/([A-Za-z0-9_-]{8,128})-a\d+-\d+-monitor-v\d+\.m4a$/
-  );
-  if (!monitorMatch) return null;
-  const monitorAsset = await pool.query('SELECT * FROM assets WHERE id = $1 LIMIT 1', [monitorMatch[1]]);
+  const monitorAssetId = getAudioPreviewAssetId(safeUrl);
+  if (!monitorAssetId) return null;
+  const monitorAsset = await pool.query('SELECT * FROM assets WHERE id = $1 LIMIT 1', [monitorAssetId]);
   return monitorAsset.rows?.[0] || null;
 }
 

@@ -94,6 +94,10 @@ function createAssetDeletionService({
     addAbsoluteCleanupPath(paths, row.source_path);
     addPublicUploadPath(paths, row.proxy_url, 'proxies');
     addPublicUploadPath(paths, row.thumbnail_url, 'thumbnails');
+    const audioTracks = row.audio_preview_catalog?.tracks;
+    if (Array.isArray(audioTracks)) {
+      audioTracks.forEach((track) => addPublicUploadPath(paths, track?.previewUrl, 'proxies'));
+    }
 
     const dc = asObject(row.dc_metadata);
     getSubtitleItemsFromDc(dc).forEach((item) => {

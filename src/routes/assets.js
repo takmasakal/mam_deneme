@@ -5,6 +5,7 @@ const { parseMultipartUpload } = require('../services/multipartUploadParser');
 const { createAdvancedSearchService } = require('../services/advancedSearchService');
 const { createAssetListQueryService } = require('../services/assetListQueryService');
 const { buildSearchableDcSql } = require('../services/assetSearchTextService');
+const { createAudioTrackPreviewService } = require('../services/audioTrackPreviewService');
 const {
   subtitleLanguageKey,
   resolveSubtitleActiveByLang,
@@ -154,6 +155,15 @@ function registerAssetRoutes(app, deps) {
     detectAuditClient,
     nanoid
   } = deps;
+
+  const audioPreviews = createAudioTrackPreviewService({
+    buildArtifactPath, publicUploadUrlToAbsolutePath, getMediaAudioStreamOptions, generateAudioTrackPreview,
+    saveCatalog: (row, catalog) => pool.query(
+      `UPDATE assets SET audio_preview_catalog = $4::jsonb
+        WHERE id = $1 AND media_url = $2 AND file_hash = $3`,
+      [row.id, row.media_url, row.file_hash, JSON.stringify(catalog)]
+    )
+  });
 
   const assetListQueryService = createAssetListQueryService({
     advancedSearchService,
@@ -1718,6 +1728,12 @@ function registerAssetRoutes(app, deps) {
       if (await respondIfUploadCancelled()) return undefined;
       const created = await createAssetRecord(payload);
       clearMediaJobRuntime?.(uploadOperationId);
+      if (persistOriginalMedia && (isVideoUpload || String(mimeType || '').toLowerCase().startsWith('audio/') || created.type === 'Audio')) {
+        audioPreviews.enqueue({
+          id: created.id, media_url: created.mediaUrl, file_hash: created.fileHash,
+          created_at: created.createdAt
+        }, absolutePath);
+      }
       await recordAuditEvent?.(req, {
         action: 'asset.uploaded',
         targetType: 'asset',
@@ -1803,7 +1819,8 @@ function registerAssetRoutes(app, deps) {
           if (storedMediaPath && fs.existsSync(storedMediaPath)) return storedMediaPath;
           return resolvePlaybackInputPath(row);
         })();
-        const detectedStreams = await getMediaAudioStreamOptions(sourcePath);
+        const prepared = await audioPreviews.listPrepared(row);
+        const detectedStreams = prepared.length ? prepared : await getMediaAudioStreamOptions(sourcePath);
         asset.audioStreamOptions = applyAudioStreamOverrides(detectedStreams, row.dc_metadata?.audioStreamOverrides);
       }
       asset.versions = versionsResult.rows
@@ -2079,6 +2096,10 @@ function registerAssetRoutes(app, deps) {
       const streamIndex = Number(req.params.streamIndex);
       if (!Number.isInteger(streamIndex) || streamIndex < 0) return res.status(400).json({ error: 'Invalid audio stream index' });
 
+      const prepared = (await audioPreviews.listPrepared(row)).find((item) => Number(item.index) === streamIndex);
+      if (prepared?.previewUrl) {
+        return res.json({ assetId: row.id, streamIndex, track: prepared, previewUrl: prepared.previewUrl });
+      }
       const sourcePath = (() => {
         const storedSourcePath = String(row.source_path || '').trim();
         if (storedSourcePath && fs.existsSync(storedSourcePath)) return storedSourcePath;
@@ -2088,26 +2109,12 @@ function registerAssetRoutes(app, deps) {
       if (!sourcePath) return res.status(404).json({ error: 'Source media file was not found' });
 
       const tracks = await getMediaAudioStreamOptions(sourcePath);
-      const track = tracks.find((item) => Number(item.index) === streamIndex);
-      if (!track) return res.status(404).json({ error: 'Audio track was not found' });
+      const order = tracks.findIndex((item) => Number(item.index) === streamIndex);
+      if (order < 0) return res.status(404).json({ error: 'Audio track was not found' });
+      const track = tracks[order];
 
-      const stat = fs.statSync(sourcePath);
-      const storedName = `${row.id}-a${streamIndex}-${Math.round(stat.mtimeMs)}-monitor-v3.m4a`;
-      const preview = buildArtifactPath('proxies', storedName, row.created_at || new Date());
-      if (!fs.existsSync(preview.absolutePath) || fs.statSync(preview.absolutePath).size <= 0) {
-        const workPath = `${preview.absolutePath}.part.m4a`;
-        try {
-          await generateAudioTrackPreview(sourcePath, workPath, {
-            assetId: row.id,
-            audioStreamIndex: streamIndex,
-            audioCodecCopy: String(track.codec || '').toLowerCase() === 'aac'
-          });
-          fs.renameSync(workPath, preview.absolutePath);
-        } finally {
-          try { if (fs.existsSync(workPath)) fs.unlinkSync(workPath); } catch (_error) {}
-        }
-      }
-      return res.json({ assetId: row.id, streamIndex, track, previewUrl: preview.publicUrl });
+      const previewUrl = await audioPreviews.ensure(row, sourcePath, track, order);
+      return res.json({ assetId: row.id, streamIndex, track, previewUrl });
     } catch (error) {
       console.warn('Audio track preview generation failed', {
         assetId: req.params.id,

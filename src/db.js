@@ -95,6 +95,9 @@ async function initDb() {
     ADD COLUMN IF NOT EXISTS file_hash TEXT NOT NULL DEFAULT '';
 
     ALTER TABLE assets
+    ADD COLUMN IF NOT EXISTS audio_preview_catalog JSONB NOT NULL DEFAULT '{}'::jsonb;
+
+    ALTER TABLE assets
     ADD COLUMN IF NOT EXISTS default_version_id TEXT NOT NULL DEFAULT '';
 
     ALTER TABLE assets
