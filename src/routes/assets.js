@@ -604,10 +604,17 @@ function registerAssetRoutes(app, deps) {
         baseWhere.push(`LOWER(status) = $${baseValues.length}`);
       }
       appendAssetAccessWhere(baseWhere, baseValues, accessContext, 'assets');
+      const visibleVersion = "av.action_type NOT IN ('office_original', 'pdf_original')";
+      const attachmentVersion = `(av.action_type = 'attachment' OR av.snapshot_mime_type <> COALESCE(
+        (SELECT v.snapshot_mime_type FROM asset_versions v WHERE v.asset_id = av.asset_id
+         ORDER BY v.created_at ASC, CASE WHEN v.label = 'v1' THEN 0 ELSE 1 END, v.version_id ASC LIMIT 1),
+        assets.mime_type))`;
   
       const buildAssetTextWhere = (parsedQuery) => {
-        const attachmentText = `COALESCE((SELECT string_agg(concat_ws(' ', av.label, av.note, av.snapshot_file_name), ' ') FROM asset_versions av WHERE av.asset_id = assets.id AND (av.action_type = 'attachment' OR av.snapshot_mime_type <> COALESCE((SELECT first_version.snapshot_mime_type FROM asset_versions first_version WHERE first_version.asset_id = assets.id ORDER BY first_version.created_at ASC, CASE WHEN first_version.label = 'v1' THEN 0 ELSE 1 END, first_version.version_id ASC LIMIT 1), assets.mime_type))), '')`;
-        const searchableDescription = `concat_ws(' ', assets.description, ${attachmentText})`;
+        const versionText = `(SELECT string_agg(concat_ws(' ', av.label, av.note,
+            CASE WHEN ${attachmentVersion} THEN av.snapshot_file_name END), ' ')
+          FROM asset_versions av WHERE av.asset_id = assets.id AND ${visibleVersion})`;
+        const searchableDescription = `concat_ws(' ', assets.description, ${versionText})`;
         const searchableDc = buildSearchableDcSql('dc_metadata');
         const clauses = [];
         const params = [];
@@ -919,7 +926,7 @@ function registerAssetRoutes(app, deps) {
         }
         if (rankedIds?.length) {
           const sqlRows = await fetchAssetRows(textWhere.clauses, textWhere.params);
-          // Attachment names/notes live in PostgreSQL; include them even when
+          // Version and attachment names/notes live in PostgreSQL; include them even when
           // Elasticsearch already returned unrelated matches. SQL also enforces exclusions.
           rows = parsedAssetQuery.hasOperators ? sqlRows : Array.from(new Map([...rows, ...sqlRows].map((row) => [row.id, row])).values());
         }
@@ -1086,16 +1093,20 @@ function registerAssetRoutes(app, deps) {
       }
       const includeFileSize = fileSizeRange.active || isFileSizeSort;
       const attachmentSummaries = new Map();
+      const versionSummaries = new Map();
       if ((q || (advancedActive && advancedDefinition?.values?.q)) && hydratedRows.length) {
-        const result = await pool.query(`SELECT av.asset_id, av.version_id, av.label, av.note, av.snapshot_file_name
-          FROM asset_versions av JOIN assets a ON a.id = av.asset_id
-          WHERE av.asset_id = ANY($1::text[]) AND (av.action_type = 'attachment' OR av.snapshot_mime_type <> COALESCE(
-            (SELECT v.snapshot_mime_type FROM asset_versions v WHERE v.asset_id = av.asset_id ORDER BY v.created_at ASC, CASE WHEN v.label = 'v1' THEN 0 ELSE 1 END, v.version_id ASC LIMIT 1), a.mime_type))
+        const result = await pool.query(`SELECT av.asset_id, av.version_id, av.label, av.note,
+            av.snapshot_file_name, ${attachmentVersion} AS is_attachment
+          FROM asset_versions av JOIN assets ON assets.id = av.asset_id
+          WHERE av.asset_id = ANY($1::text[]) AND ${visibleVersion}
           ORDER BY av.created_at DESC`, [hydratedRows.map((row) => row.id)]);
         for (const file of result.rows) {
-          const items = attachmentSummaries.get(file.asset_id) || [];
-          items.push({ versionId: file.version_id, label: file.label, note: file.note, fileName: file.snapshot_file_name });
-          attachmentSummaries.set(file.asset_id, items);
+          const summaries = file.is_attachment ? attachmentSummaries : versionSummaries;
+          const items = summaries.get(file.asset_id) || [];
+          const item = { versionId: file.version_id, label: file.label, note: file.note };
+          if (file.is_attachment) item.fileName = file.snapshot_file_name;
+          items.push(item);
+          summaries.set(file.asset_id, items);
         }
       }
       const responseAssets = await Promise.all(hydratedRows.map(async (row) => {
@@ -1103,6 +1114,7 @@ function registerAssetRoutes(app, deps) {
         const activeDuration = resolveAssetDurationSeconds(row);
         if (activeDuration !== null) asset.durationSeconds = activeDuration;
         asset.attachmentSearchItems = attachmentSummaries.get(row.id) || [];
+        asset.versionSearchItems = versionSummaries.get(row.id) || [];
         if (row.default_version_media_url) asset.mediaUrl = row.default_version_media_url;
         if (row.default_version_thumbnail_url && hasStoredThumbnail(row.default_version_thumbnail_url)) {
           asset.thumbnailUrl = row.default_version_thumbnail_url;

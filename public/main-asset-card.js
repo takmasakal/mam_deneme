@@ -62,6 +62,14 @@
           return [`<div class="asset-meta dc-hit-row"><button type="button" data-field-jump="1" data-id="${escapeHtml(asset.id)}" data-attachment-id="${escapeHtml(file.versionId || '')}" style="text-align:left;white-space:normal;background:transparent;color:inherit;border:0;border-radius:0;box-shadow:none;padding:0;font:inherit;"><span>Ek dosya · ${escapeHtml(file.label || file.fileName || '')} · ${field}: </span>${highlighted}</button></div>`];
         });
       }).join('') : '';
+      const versionHits = hasTextSearch ? (asset.versionSearchItems || []).flatMap((version) => {
+        return [[t('title'), version.label], [t('description'), version.note]].flatMap(([field, value]) => {
+          if (!value) return [];
+          const highlighted = renderText(value);
+          if (highlighted === escapeHtml(value)) return [];
+          return [`<div class="asset-meta dc-hit-row"><span>${escapeHtml(t('versions'))} · ${escapeHtml(field)}: </span>${highlighted}</div>`];
+        });
+      }).join('') : '';
       const dcHits = hasTextSearch
         ? dcHighlightSnippet(asset, currentSearchHighlightQuery, searchHighlightClass)
         : '';
@@ -157,6 +165,7 @@
             ${mediaInfoRow}
             ${metadataHits ? `<div class="asset-meta dc-hit-row">${metadataHits}</div>` : ''}
             ${attachmentHits}
+            ${versionHits}
             ${tagHits ? `<div class="asset-meta dc-hit-row">${tagHits}</div>` : ''}
             ${dcHits ? `<div class="asset-meta dc-hit-row">${dcHits}</div>` : ''}
             ${clipHits ? `<div class="asset-meta dc-hit-row">${clipHits}</div>` : ''}
