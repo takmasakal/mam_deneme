@@ -67,7 +67,7 @@
           if (!value) return [];
           const highlighted = renderText(value);
           if (highlighted === escapeHtml(value)) return [];
-          return [`<div class="asset-meta dc-hit-row"><span>${escapeHtml(t('versions'))} · ${escapeHtml(field)}: </span>${highlighted}</div>`];
+          return [`<div class="asset-meta dc-hit-row"><button type="button" class="dc-hit field-hit-jump" data-field-jump="1" data-id="${escapeHtml(asset.id)}" data-version-id="${escapeHtml(version.versionId || '')}"><strong>${escapeHtml(t('versions'))} · ${escapeHtml(field)}:</strong> ${highlighted}</button></div>`];
         });
       }).join('') : '';
       const dcHits = hasTextSearch

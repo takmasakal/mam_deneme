@@ -116,9 +116,12 @@ const asset = {
 {
   const renderer = createRenderer({});
   const withVersion = { ...asset, versionSearchItems: [{ versionId: 'version-2', label: 'Master edit', note: '<em>Review edit</em>' }] };
-  assert.match(renderer.render(withVersion, { currentSearchQuery: 'Master' }), /versions · title: .*<mark>Master edit<\/mark>/);
+  const titleHit = renderer.render(withVersion, { currentSearchQuery: 'Master' });
+  assert.match(titleHit, /versions · title:.*<mark>Master edit<\/mark>/);
+  assert.match(titleHit, /data-field-jump="1" data-id="asset-1" data-version-id="version-2"/);
   const noteHit = renderer.render(withVersion, { currentSearchQuery: 'Review' });
-  assert.match(noteHit, /versions · description: .*<mark>&lt;em&gt;Review edit&lt;\/em&gt;<\/mark>/);
+  assert.match(noteHit, /versions · description:.*<mark>&lt;em&gt;Review edit&lt;\/em&gt;<\/mark>/);
+  assert.match(noteHit, /data-field-jump="1" data-id="asset-1" data-version-id="version-2"/);
   assert.doesNotMatch(noteHit, /<em>/);
   assert.doesNotMatch(renderer.render(withVersion, {}), /versions ·/);
 }
