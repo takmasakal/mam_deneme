@@ -14,7 +14,11 @@ function createRenderer(counters) {
   return createMainAssetCardRenderer({
     escapeHtml,
     t: (key) => key,
-    highlightMatch: counted('highlight', (value) => `<mark>${escapeHtml(value)}</mark>`),
+    highlightMatch: counted('highlight', (value, query) => (
+      query && String(value).toLowerCase().includes(String(query).toLowerCase())
+        ? `<mark>${escapeHtml(value)}</mark>`
+        : escapeHtml(value)
+    )),
     metadataHighlightSnippet: counted('metadata', 'metadata-hit'),
     dcHighlightSnippet: counted('dc', 'dc-hit'),
     tagHighlightSnippet: counted('tag', 'tag-hit'),
@@ -53,7 +57,7 @@ const asset = {
   const counters = {};
   const html = createRenderer(counters).render(asset, {});
   assert.match(html, /Sample/);
-  assert.strictEqual(counters.highlight || 0, 0);
+  assert.doesNotMatch(html, /<mark>/);
   assert.strictEqual(counters.metadata || 0, 0);
   assert.strictEqual(counters.dc || 0, 0);
   assert.strictEqual(counters.tag || 0, 0);
@@ -70,7 +74,7 @@ const asset = {
   assert.match(html, /clip-hit/);
   assert.strictEqual(counters.clip, 1);
   assert.strictEqual(counters.clipArgs[1], 'omuz');
-  assert.strictEqual(counters.highlight || 0, 0);
+  assert.doesNotMatch(html, /<mark>/);
 }
 
 {
@@ -107,5 +111,14 @@ const asset = {
   assert.match(html, /Dosya adı:.*<mark>rapor.pdf<\/mark>/);
   assert.doesNotMatch(html, /<script>/);
   assert.doesNotMatch(renderer.render(withAttachment, {}), /Ek dosya ·/);
+}
+{
+  const renderer = createRenderer({});
+  const withVersion = { ...asset, versionSearchItems: [{ versionId: 'version-2', label: 'Master edit', note: '<em>Review edit</em>' }] };
+  assert.match(renderer.render(withVersion, { currentSearchQuery: 'Master' }), /versions · title: .*<mark>Master edit<\/mark>/);
+  const noteHit = renderer.render(withVersion, { currentSearchQuery: 'Review' });
+  assert.match(noteHit, /versions · description: .*<mark>&lt;em&gt;Review edit&lt;\/em&gt;<\/mark>/);
+  assert.doesNotMatch(noteHit, /<em>/);
+  assert.doesNotMatch(renderer.render(withVersion, {}), /versions ·/);
 }
 console.log('mainAssetCard tests passed');

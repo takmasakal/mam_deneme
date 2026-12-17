@@ -208,6 +208,7 @@ function assetRenderKey(asset, searchState, searchHighlightClass) {
     tags: asset?.tags || [],
     metadata: asset?.metadata || {},
     attachmentSearchItems: asset?.attachmentSearchItems || [],
+    versionSearchItems: asset?.versionSearchItems || [],
     dc: asset?.dc || {},
     ocrHits: (asset?.ocrSearchHits || []).map(compactAssetHit),
     subtitleHits: (asset?.subtitleSearchHits || []).map(compactAssetHit),
