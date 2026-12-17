@@ -3138,10 +3138,10 @@ async function openAsset(id, workflow, options = {}) {
       console.warn('Could not refresh the Office version list', error);
     }
   });
-  const attachmentId = String(options.focusAttachmentId || '').trim();
-  if (attachmentId) {
+  const focusVersionId = String(options.focusVersionId || '').trim();
+  if (focusVersionId) {
     const row = Array.from(assetDetail.querySelectorAll('.version[data-version-id]'))
-      .find((item) => item.dataset.versionId === attachmentId);
+      .find((item) => item.dataset.versionId === focusVersionId);
     if (row) {
       row.tabIndex = -1;
       row.focus({ preventScroll: true });
@@ -3215,11 +3215,11 @@ assetGrid.addEventListener('click', async (event) => {
     const id = String(fieldJumpBtn.dataset.id || '').trim();
     const focusFieldName = String(fieldJumpBtn.dataset.fieldName || '').trim();
     const focusTag = String(fieldJumpBtn.dataset.focusTag || '').trim();
-    const focusAttachmentId = String(fieldJumpBtn.dataset.attachmentId || '').trim();
-    if (!id || (!focusFieldName && !focusTag && !focusAttachmentId)) return;
+    const focusVersionId = String(fieldJumpBtn.dataset.versionId || fieldJumpBtn.dataset.attachmentId || '').trim();
+    if (!id || (!focusFieldName && !focusTag && !focusVersionId)) return;
     setSingleSelection(id);
     const workflow = await getWorkflow();
-    await openAsset(id, workflow, { focusFieldName, focusTag, focusAttachmentId });
+    await openAsset(id, workflow, { focusFieldName, focusTag, focusVersionId });
     return;
   }
 
