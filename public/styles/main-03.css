@@ -731,7 +731,7 @@ video::-webkit-media-text-track-display * {
   display: none;
 }
 
-.audio-track-list.is-tab-mode .audio-track-card.is-monitoring,
+.audio-track-list.is-tab-mode:not(:has(> .audio-track-card:is(.is-loading, .is-error))) .audio-track-card.is-monitoring,
 .audio-track-list.is-tab-mode .audio-track-card.is-loading,
 .audio-track-list.is-tab-mode .audio-track-card.is-error {
   display: grid;
