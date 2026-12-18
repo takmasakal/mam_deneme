@@ -385,7 +385,7 @@
           <div class="row ocr-row" data-asset-id="${escapeHtml(group.assetId)}">
             <div class="ocr-row-main">
               <strong>${escapeHtml(group.assetTitle || group.assetId)}</strong>
-              <span class="ocr-selected-meta">${first.sourceType === 'attachment' ? `${escapeHtml(t('ocr_attachment_source'))}: ${escapeHtml(first.sourceFileName || '')} | ` : ''}${escapeHtml(t('ocr_engine'))}: ${escapeHtml(first.ocrEngine || '-')} | ${escapeHtml(t('ocr_lines'))}: ${escapeHtml(String(first.lineCount || 0))} | ${escapeHtml(t('ocr_segments'))}: ${escapeHtml(String(first.segmentCount || 0))}</span>
+            <span class="ocr-selected-meta">${first.sourceType === 'attachment' ? `${escapeHtml(t('ocr_attachment_source'))}: ${escapeHtml(first.sourceFileName || '')} | ` : ''}${escapeHtml(t('ocr_engine'))}: ${escapeHtml(first.ocrEngine || '-')} | ${escapeHtml(t('ocr_lines'))}: ${escapeHtml(String(first.lineCount || 0))} | ${escapeHtml(t('ocr_segments'))}: ${escapeHtml(String(first.segmentCount || 0))}</span>
             </div>
             <select class="ocr-item-select">${options}</select>
             <input type="text" class="ocr-label-input" value="${escapeHtml(first.ocrLabel || '')}" />
@@ -397,7 +397,7 @@
       }).join('');
     }
 
-    function syncOcrRowSelection(rowEl) {
+    function syncOcrRowSelection(rowEl, updateInputs = true) {
       if (!(rowEl instanceof Element)) return null;
       const selectEl = rowEl.querySelector('.ocr-item-select');
       if (!(selectEl instanceof HTMLSelectElement)) return null;
@@ -413,7 +413,7 @@
       const sourceFileName = String(option.dataset.sourceFileName || '').trim();
       const labelInput = rowEl.querySelector('.ocr-label-input');
       const meta = rowEl.querySelector('.ocr-selected-meta');
-      if (labelInput instanceof HTMLInputElement) labelInput.value = label;
+      if (updateInputs && labelInput instanceof HTMLInputElement) labelInput.value = label;
       if (meta) meta.textContent = `${sourceType === 'attachment' ? `${t('ocr_attachment_source')}: ${sourceFileName} | ` : ''}${t('ocr_engine')}: ${engine} | ${t('ocr_lines')}: ${lines} | ${t('ocr_segments')}: ${segments}`;
       return { itemId, label, engine, lines, segments, kind };
     }
@@ -486,15 +486,15 @@
             <input type="text" class="subtitle-label-input" value="${escapeHtml(firstLabel)}" />
             <input type="text" class="subtitle-lang-input" value="${escapeHtml(firstLang)}" />
             <button type="button" class="subtitle-content-btn">${escapeHtml(t('content_edit'))}</button>
-            <button type="button" class="subtitle-set-active-btn">${escapeHtml(t('subtitle_set_active'))}</button>
             <button type="button" class="subtitle-save-btn">${escapeHtml(t('subtitle_save'))}</button>
+            <button type="button" class="subtitle-set-active-btn">${escapeHtml(t('subtitle_set_active'))}</button>
             <button type="button" class="subtitle-delete-btn">${escapeHtml(t('subtitle_delete_db'))}</button>
           </div>
         `;
       }).join('');
     }
 
-    function syncSubtitleRowSelection(rowEl) {
+    function syncSubtitleRowSelection(rowEl, updateInputs = true) {
       if (!(rowEl instanceof Element)) return null;
       const selectEl = rowEl.querySelector('.subtitle-item-select');
       if (!(selectEl instanceof HTMLSelectElement)) return null;
@@ -507,8 +507,8 @@
       const labelInput = rowEl.querySelector('.subtitle-label-input');
       const langInput = rowEl.querySelector('.subtitle-lang-input');
       const meta = rowEl.querySelector('.subtitle-selected-meta');
-      if (labelInput instanceof HTMLInputElement) labelInput.value = label;
-      if (langInput instanceof HTMLInputElement) langInput.value = lang;
+      if (updateInputs && labelInput instanceof HTMLInputElement) labelInput.value = label;
+      if (updateInputs && langInput instanceof HTMLInputElement) langInput.value = lang;
       if (meta) meta.textContent = `${label || 'subtitle'} | ${t('subtitle_lang')}: ${lang}${active ? ' | ACTIVE' : ''}`;
       return { itemId, label, lang, active };
     }
@@ -658,7 +658,7 @@
         const rowEl = event.target.closest('.ocr-row');
         if (!rowEl) return;
         const assetId = String(rowEl.dataset.assetId || '').trim();
-        const selected = syncOcrRowSelection(rowEl);
+        const selected = syncOcrRowSelection(rowEl, false);
         const itemId = String(selected?.itemId || '').trim();
         if (!assetId || !itemId) return;
 
@@ -697,12 +697,16 @@
         if (event.target.closest('.ocr-save-btn')) {
           const nextLabel = String(rowEl.querySelector('.ocr-label-input')?.value || '').trim();
           if (!nextLabel) return;
-          await api('/api/admin/ocr-records', {
-            method: 'PATCH',
-            body: JSON.stringify({ assetId, itemId, ocrLabel: nextLabel })
-          });
-          if (ocrRecordsMsg) ocrRecordsMsg.textContent = t('ocr_saved');
-          await loadOcrRecords();
+          try {
+            await api('/api/admin/ocr-records', {
+              method: 'PATCH',
+              body: JSON.stringify({ assetId, itemId, ocrLabel: nextLabel })
+            });
+            if (ocrRecordsMsg) ocrRecordsMsg.textContent = t('ocr_saved');
+            await loadOcrRecords();
+          } catch (error) {
+            if (ocrRecordsMsg) ocrRecordsMsg.textContent = String(error.message || 'Request failed');
+          }
           return;
         }
 
@@ -729,7 +733,7 @@
         const rowEl = event.target.closest('.subtitle-row');
         if (!rowEl) return;
         const assetId = String(rowEl.dataset.assetId || '').trim();
-        const selected = syncSubtitleRowSelection(rowEl);
+        const selected = syncSubtitleRowSelection(rowEl, false);
         const itemId = String(selected?.itemId || '').trim();
         if (!assetId || !itemId) return;
 
@@ -792,16 +796,16 @@
 
         if (event.target.closest('.subtitle-delete-btn')) {
           if (!confirm(t('subtitle_confirm_delete'))) return;
-          await api('/api/admin/subtitle-records', {
-            method: 'DELETE',
-            body: JSON.stringify({
-              assetId,
-              itemId,
-              deleteFile: true
-            })
-          });
-          if (subtitleRecordsMsg) subtitleRecordsMsg.textContent = t('subtitle_deleted');
-          await loadSubtitleRecords();
+          try {
+            await api('/api/admin/subtitle-records', {
+              method: 'DELETE',
+              body: JSON.stringify({ assetId, itemId, deleteFile: true })
+            });
+            if (subtitleRecordsMsg) subtitleRecordsMsg.textContent = t('subtitle_deleted');
+            await loadSubtitleRecords();
+          } catch (error) {
+            if (subtitleRecordsMsg) subtitleRecordsMsg.textContent = String(error.message || 'Request failed');
+          }
         }
       });
 
