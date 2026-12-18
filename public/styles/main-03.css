@@ -493,6 +493,22 @@ video::-webkit-media-text-track-display * {
   word-break: normal;
 }
 
+.audio-subtitle-stage .mam-subtitle-overlay {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.audio-subtitle-stage .mam-subtitle-overlay > span {
+  display: block;
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline: auto;
+  box-sizing: border-box;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .mam-subtitle-overlay .mam-subtitle-overlay-hit,
 .mam-subtitle-overlay .search-hit,
 .mam-subtitle-overlay .search-hit-fuzzy {
