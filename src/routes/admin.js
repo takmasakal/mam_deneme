@@ -7,7 +7,9 @@ const { nanoid } = require('nanoid');
 const {
   subtitleLanguageKey,
   resolveSubtitleActiveByLang,
-  setActiveSubtitleForLanguage
+  setActiveSubtitleForLanguage,
+  getOriginalSubtitleVersionId,
+  updateSubtitleDefaults
 } = require('../services/subtitleSelectionService');
 
 function readCpuTimes() {
@@ -2498,7 +2500,7 @@ function getSubtitleItemsFromDc(dcMetadata = {}) {
   let items = sanitizeSubtitleItems(dc.subtitleItems);
   if (!items.length && String(dc.subtitleUrl || '').trim()) {
     items = [{
-      id: nanoid(),
+      id: '__legacy_active__',
       subtitleUrl: String(dc.subtitleUrl || '').trim(),
       subtitleLang: normalizeSubtitleLang(dc.subtitleLang),
       subtitleLabel: String(dc.subtitleLabel || '').trim() || 'subtitle',
@@ -2588,6 +2590,7 @@ app.patch('/api/admin/subtitle-records', async (req, res) => {
     const items = getSubtitleItemsFromDc(dc);
     const idx = items.findIndex((item) => String(item.id || '') === itemId);
     if (idx < 0) return res.status(404).json({ error: 'Subtitle record not found' });
+    const previousItems = [...items];
     items[idx] = { ...items[idx], subtitleLabel: nextLabel, subtitleLang: nextLang };
 
     const prevActive = String(dc.subtitleUrl || '').trim();
@@ -2597,9 +2600,13 @@ app.patch('/api/admin/subtitle-records', async (req, res) => {
     const subtitleActiveByLang = setActive
       ? setActiveSubtitleForLanguage(resolveSubtitleActiveByLang(dc, items), items[idx])
       : resolveSubtitleActiveByLang(dc, items);
+    const originalVersionId = await getOriginalSubtitleVersionId(pool, assetId);
+    const embeddedItems = sanitizeSubtitleItems(dc.embeddedSubtitleItems);
     const updatedDc = {
       ...dc,
       subtitleItems: items,
+      subtitleOriginalVersionId: originalVersionId,
+      subtitleDefaultsByVersion: updateSubtitleDefaults(dc, [...previousItems, ...embeddedItems], [...items, ...embeddedItems], originalVersionId, setActive ? items[idx] : null),
       subtitleUrl: String(chosen.subtitleUrl || '').trim(),
       subtitleLabel: String(chosen.subtitleLabel || '').trim(),
       subtitleLang: normalizeSubtitleLang(chosen.subtitleLang),
@@ -2624,7 +2631,6 @@ app.delete('/api/admin/subtitle-records', async (req, res) => {
     if (!gate) return null;
     const assetId = String(req.body?.assetId || '').trim();
     const itemId = String(req.body?.itemId || '').trim();
-    const deleteFile = Boolean(req.body?.deleteFile);
     if (!assetId || !itemId) return res.status(400).json({ error: 'assetId and itemId are required' });
 
     const rowResult = await pool.query('SELECT * FROM assets WHERE id = $1', [assetId]);
@@ -2637,12 +2643,29 @@ app.delete('/api/admin/subtitle-records', async (req, res) => {
     if (!target) return res.status(404).json({ error: 'Subtitle record not found' });
 
     const nextItems = items.filter((item) => String(item.id || '') !== itemId);
+    const targetUrl = String(target.subtitleUrl || '').trim();
+    const originalVersionId = await getOriginalSubtitleVersionId(pool, assetId);
+    const embeddedItems = sanitizeSubtitleItems(dc.embeddedSubtitleItems);
+    const sharedFile = [...nextItems, ...embeddedItems].some((item) => String(item.subtitleUrl || '').trim() === targetUrl);
+    let removedFile = false;
+    if (!sharedFile) {
+      const filePath = resolveSubtitleFilePath(targetUrl);
+      if (!filePath) return res.status(409).json({ error: 'Invalid subtitle file path' });
+      const cleanup = cleanupAssetFiles([filePath]);
+      if (cleanup.failed.length || fs.existsSync(filePath)) {
+        console.error('admin-subtitle-file-delete-failed', cleanup.failed);
+        return res.status(500).json({ error: 'Subtitle file could not be deleted; the database record was kept' });
+      }
+      removedFile = cleanup.removed.length > 0;
+    }
     const prevActive = String(dc.subtitleUrl || '').trim();
     let nextActive = nextItems.find((it) => String(it.subtitleUrl || '').trim() === prevActive) || null;
     if (!nextActive && nextItems.length) nextActive = nextItems[nextItems.length - 1];
     const updatedDc = {
       ...dc,
       subtitleItems: nextItems,
+      subtitleOriginalVersionId: originalVersionId,
+      subtitleDefaultsByVersion: updateSubtitleDefaults(dc, [...items, ...embeddedItems], [...nextItems, ...embeddedItems], originalVersionId),
       subtitleUrl: nextActive ? String(nextActive.subtitleUrl || '').trim() : '',
       subtitleLabel: nextActive ? String(nextActive.subtitleLabel || '').trim() : '',
       subtitleLang: nextActive ? normalizeSubtitleLang(nextActive.subtitleLang) : '',
@@ -2656,15 +2679,15 @@ app.delete('/api/admin/subtitle-records', async (req, res) => {
       'UPDATE assets SET dc_metadata = $2::jsonb, updated_at = $3 WHERE id = $1 RETURNING *',
       [assetId, JSON.stringify(updatedDc), new Date().toISOString()]
     );
+    if (!sharedFile) {
+      await pool.query('DELETE FROM asset_subtitle_cues WHERE asset_id = $1 AND subtitle_url = $2', [assetId, targetUrl]);
+      await pool.query('DELETE FROM subtitle_tracks WHERE asset_id = $1 AND subtitle_url = $2', [assetId, targetUrl]);
+    }
     try {
       await syncSubtitleCueIndexForAssetRow(updatedRes.rows[0]);
     } catch (_error) {}
 
-    if (deleteFile) {
-      const filePath = resolveSubtitleFilePath(target.subtitleUrl);
-      if (filePath) cleanupAssetFiles([filePath]);
-    }
-    return res.json({ ok: true, removedFile: deleteFile });
+    return res.json({ ok: true, removedFile });
   } catch (_error) {
     return res.status(500).json({ error: 'Failed to delete subtitle record' });
   }
