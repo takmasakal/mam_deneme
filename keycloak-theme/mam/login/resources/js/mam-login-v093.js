@@ -230,8 +230,12 @@
   function restartFreshLogin() {
     var target = String(window.MAM_LOGIN_START_URL || '').trim();
     if (!target) return false;
-    window.location.replace(target);
-    return true;
+    try {
+      window.location.replace(target);
+      return true;
+    } catch (_error) {
+      return false;
+    }
   }
 
   function hasExpiredLoginMessage() {
@@ -242,18 +246,14 @@
   }
 
   function installFreshLoginGuard() {
-    if (hasExpiredLoginMessage()) {
-      restartFreshLogin();
-      return;
-    }
+    if (hasExpiredLoginMessage() && restartFreshLogin()) return;
     var form = document.getElementById('kc-form-login')
       || document.querySelector('form[action*="/login-actions/"]');
     if (!form) return;
     form.addEventListener('submit', function (event) {
       var staleMs = Math.max(60 * 1000, Number(window.MAM_LOGIN_STALE_MS) || 0);
       if (Date.now() - pageLoadedAt < staleMs) return;
-      event.preventDefault();
-      restartFreshLogin();
+      if (restartFreshLogin()) event.preventDefault();
     }, true);
   }
 
