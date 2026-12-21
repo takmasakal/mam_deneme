@@ -2553,6 +2553,12 @@ function mapVideoOcrJobFromDbRow(row) {
   };
 }
 
+function normalizeOptionalMediaIndex(value) {
+  if (value == null || String(value).trim() === '') return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 function buildSubtitleDbRequestPayload(job) {
   return {
     model: String(job.model || WHISPER_MODEL || 'small'),
@@ -2563,8 +2569,8 @@ function buildSubtitleDbRequestPayload(job) {
     targetLang: normalizeSubtitleLang(job.targetLang || job.subtitleLang),
     turkishAiCorrect: Boolean(job.turkishAiCorrect),
     useZemberekLexicon: Boolean(job.useZemberekLexicon),
-    audioStreamIndex: Number.isFinite(Number(job.audioStreamIndex)) ? Number(job.audioStreamIndex) : null,
-    audioChannelIndex: Number.isFinite(Number(job.audioChannelIndex)) ? Number(job.audioChannelIndex) : null,
+    audioStreamIndex: normalizeOptionalMediaIndex(job.audioStreamIndex),
+    audioChannelIndex: normalizeOptionalMediaIndex(job.audioChannelIndex),
     subtitleBackend: normalizeSubtitleBackend(job.subtitleBackendRequested || job.subtitleBackend)
   };
 }
@@ -2596,8 +2602,8 @@ function mapSubtitleJobFromDbRow(row) {
     model: String(result.model || request.model || ''),
     turkishAiCorrect: Boolean(request.turkishAiCorrect),
     useZemberekLexicon: Boolean(request.useZemberekLexicon),
-    audioStreamIndex: Number.isFinite(Number(request.audioStreamIndex)) ? Number(request.audioStreamIndex) : null,
-    audioChannelIndex: Number.isFinite(Number(request.audioChannelIndex)) ? Number(request.audioChannelIndex) : null,
+    audioStreamIndex: normalizeOptionalMediaIndex(request.audioStreamIndex),
+    audioChannelIndex: normalizeOptionalMediaIndex(request.audioChannelIndex),
     subtitleBackend: normalizeSubtitleBackend(result.subtitleBackend || request.subtitleBackend),
     warning: String(result.warning || ''),
     progressPhase: String(result.progressPhase || ''),
@@ -4216,8 +4222,10 @@ function countGeneratedSubtitleCues(outputPath) {
 }
 
 function buildEmptySubtitleError(job = {}) {
-  const channel = Number.isFinite(Number(job.audioChannelIndex)) ? ` channel ${Number(job.audioChannelIndex)}` : '';
-  const stream = Number.isFinite(Number(job.audioStreamIndex)) ? ` stream ${Number(job.audioStreamIndex)}` : '';
+  const channelIndex = normalizeOptionalMediaIndex(job.audioChannelIndex);
+  const streamIndex = normalizeOptionalMediaIndex(job.audioStreamIndex);
+  const channel = channelIndex != null ? ` channel ${channelIndex}` : '';
+  const stream = streamIndex != null ? ` stream ${streamIndex}` : '';
   const source = `${stream}${channel}`.trim();
   return source
     ? `No subtitle cues were generated from selected audio ${source}. Check the selected audio stream/channel or choose another language.`
@@ -4229,8 +4237,8 @@ async function transcribeMediaToVtt(inputPath, outputPath, options = {}) {
   const backend = subtitleBackendForModel(model, options.backend || options.subtitleBackend || (options.useWhisperX ? 'whisperx' : 'whisper'));
   const scriptPath = path.join(__dirname, subtitleTranscriptionScript(backend));
   const lang = String(options.lang || '').trim().toLowerCase();
-  const audioStreamIndex = Number.isFinite(Number(options.audioStreamIndex)) ? Number(options.audioStreamIndex) : null;
-  const audioChannelIndex = Number.isFinite(Number(options.audioChannelIndex)) ? Number(options.audioChannelIndex) : null;
+  const audioStreamIndex = normalizeOptionalMediaIndex(options.audioStreamIndex);
+  const audioChannelIndex = normalizeOptionalMediaIndex(options.audioChannelIndex);
   let preparedInputPath = inputPath;
   let cleanupPreparedInput = () => {};
   if (audioStreamIndex != null || audioChannelIndex != null) {
@@ -4283,8 +4291,8 @@ function normalizeSubtitleModel(value) {
 }
 
 async function prepareAudioInputForTranscription(inputPath, options = {}) {
-  const audioStreamIndex = Number.isFinite(Number(options.audioStreamIndex)) ? Number(options.audioStreamIndex) : null;
-  const audioChannelIndex = Number.isFinite(Number(options.audioChannelIndex)) ? Number(options.audioChannelIndex) : null;
+  const audioStreamIndex = normalizeOptionalMediaIndex(options.audioStreamIndex);
+  const audioChannelIndex = normalizeOptionalMediaIndex(options.audioChannelIndex);
   if (audioStreamIndex == null && audioChannelIndex == null) {
     return { path: inputPath, cleanup: () => {} };
   }
@@ -5249,8 +5257,8 @@ function queueSubtitleGenerationJob(row, options = {}) {
   const subtitleLang = normalizeSubtitleLang(options.lang);
   const subtitleLabel = String(options.label || 'auto-whisper').trim() || 'auto-whisper';
   const model = String(options.model || WHISPER_MODEL || 'small').trim() || 'small';
-  const audioStreamIndex = Number.isFinite(Number(options.audioStreamIndex)) ? Number(options.audioStreamIndex) : null;
-  const audioChannelIndex = Number.isFinite(Number(options.audioChannelIndex)) ? Number(options.audioChannelIndex) : null;
+  const audioStreamIndex = normalizeOptionalMediaIndex(options.audioStreamIndex);
+  const audioChannelIndex = normalizeOptionalMediaIndex(options.audioChannelIndex);
   const sourceVersionId = String(options.sourceVersionId || '').trim();
   const requestedInputPath = String(options.inputPath || '').trim();
   const requestedSubtitleBackend = subtitleBackendForModel(model,
@@ -7319,6 +7327,9 @@ registerTextProcessingRoutes(app, {
   mapAssetRow,
   WHISPER_MODEL,
   normalizeSubtitleBackend,
+  normalizeOptionalMediaIndex,
+  getMediaAudioStreamOptions,
+  resolvePlaybackInputPath,
   aiExecutionService,
   queueSubtitleGenerationJob,
   queueSubtitleTranslationJob,

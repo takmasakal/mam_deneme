@@ -33,6 +33,9 @@ function registerTextProcessingRoutes(app, deps) {
     mapAssetRow,
     WHISPER_MODEL,
     normalizeSubtitleBackend,
+    normalizeOptionalMediaIndex,
+    getMediaAudioStreamOptions,
+    resolvePlaybackInputPath,
     aiExecutionService,
     queueSubtitleGenerationJob,
     queueSubtitleTranslationJob,
@@ -209,8 +212,8 @@ function registerTextProcessingRoutes(app, deps) {
       const subtitleLang = normalizeSubtitleLang(req.body?.lang);
       const subtitleLabel = String(req.body?.label || 'auto-whisper').trim() || 'auto-whisper';
       const model = String(req.body?.model || WHISPER_MODEL || 'small').trim() || 'small';
-      const audioStreamIndex = Number.isFinite(Number(req.body?.audioStreamIndex)) ? Number(req.body.audioStreamIndex) : null;
-      const audioChannelIndex = Number.isFinite(Number(req.body?.audioChannelIndex)) ? Number(req.body.audioChannelIndex) : null;
+      const audioStreamIndex = normalizeOptionalMediaIndex(req.body?.audioStreamIndex);
+      const audioChannelIndex = normalizeOptionalMediaIndex(req.body?.audioChannelIndex);
       const turkishAiCorrect = req.body?.turkishAiCorrect;
       const useZemberekLexicon = req.body?.useZemberekLexicon;
       const subtitleBackend = normalizeSubtitleBackend(
@@ -242,6 +245,18 @@ function registerTextProcessingRoutes(app, deps) {
         if (!inputPath || !fs.existsSync(inputPath)) inputPath = publicUploadUrlToAbsolutePath(version.snapshot_media_url);
         if (!inputPath || !fs.existsSync(inputPath)) {
           return res.status(404).json({ error: 'Selected media version file is missing' });
+        }
+      }
+      if (audioStreamIndex == null) {
+        const streams = await getMediaAudioStreamOptions(inputPath || resolvePlaybackInputPath(row));
+        if (streams.length > 1) {
+          const turkish = /^tr\b/i.test(String(req.headers?.['accept-language'] || ''));
+          return res.status(400).json({
+            code: 'subtitle_audio_stream_required',
+            error: turkish
+              ? 'Lütfen üretmek istediğiniz altyazıya ait sesi, Ses akışı seçeneğinden belirleyin.'
+              : 'Please select the audio stream for the subtitles you want to generate using the Audio stream option.'
+          });
         }
       }
       const job = aiExecution.queueSubtitleGeneration(row, {
