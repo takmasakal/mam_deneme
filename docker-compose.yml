@@ -183,7 +183,7 @@ services:
       retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:25.0
+    image: quay.io/keycloak/keycloak:26.8.3
     pull_policy: never
     container_name: kaisha-keycloak
     depends_on:

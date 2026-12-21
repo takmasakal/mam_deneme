@@ -218,6 +218,20 @@ TORCH_WHEEL_INDEX_URL=
 
 Kaisha production ayarlari `docker-compose.kaisha.yml` ile override edilir.
 
+### Keycloak 26.8.3 guvenlik guncellemesi
+
+Belgelik, CVE-2026-127227 (ve 26.8.3 surumundeki diger guvenlik duzeltmeleri) icin `quay.io/keycloak/keycloak:26.8.3` imajina sabitlenmistir. Onceki 25.0.6 surumunden lokal PostgreSQL kopyasi uzerinde migration, yonetici girisi, login formu, kullanici/grup korunumu ve test kullanicisiyla mobil token alimi dogrulandi. Lokal kopyada kurumsal LDAP ve production'a ozel giris akislari olmadigindan bunlar production kontrol listesindedir.
+
+1. Guncelleme oncesinde Keycloak PostgreSQL icin yeni bir `pg_dump -Fc` yedegi alin ve `pg_restore --list` ile kontrol edin. Yedegi gizli ve repository disinda saklayin. Realm export'u tek basina PostgreSQL yedeginin yerine gecmez.
+2. Eski Keycloak image ID'sini ve mevcut Compose/Git surumunu kaydedin. Eski image'i veya veritabani volume'unu silmeyin.
+3. `git pull --ff-only origin takmasakal/kaisha` sonrasinda normal `./deploy/mam-kaisha.sh up -s3` (S3 kullanilmiyorsa `up`) komutunu kullanin. Mevcut dis Compose override'lari ve maintenance akisi korunur. Yeni Keycloak image'i otomatik indirilir. `--import-realm` mevcut realm'i yeniden yazmaz; migration ile var olan veritabani guncellenir.
+4. `docker exec kaisha-keycloak /opt/keycloak/bin/kc.sh --version` ile 26.8.3'u dogrulayin, `docker logs --tail=100 kaisha-keycloak` cikisinda migration ve startup hatasi olmadigini kontrol edin. Loglari paylasmadan once token ve kimlik bilgilerini ayiklayin.
+5. `mam` ve `master` realm'lerinde yonetici girisi, kurumsal LDAP, izinli/izinsiz lokal ve LDAP kullanici, `belgelik-browser` ve `belgelik-direct-grant` override'lari, `belgelik-login` rolu, web callback, Cep token/refresh ve API varlik listesi, logout ve oturum yenileme kontrol edilir.
+
+**Geri donus:** 26.8.3 eski veritabani semasini degistirir. Eski Keycloak surumunu migration yapilmis DB'ye baglamayin. Sorun halinde maintenance modunu acik tutun, Keycloak'i durdurun ve onceki yedegi ayri, bos bir PostgreSQL veritabanina geri yukleyerek eski image ile dogrulayin. Canli DB'yi silmek veya `down -v` kullanmak geri donus yontemi degildir.
+
+Resmi referanslar: [26.8.3 release notes](https://www.keycloak.org/2026/12/keycloak-2683-released), [26.8.3 upgrading guide](https://www.keycloak.org/docs/26.8.3/upgrading/), [Red Hat CVE](https://access.redhat.com/security/cve/cve-2026-127227).
+
 ### Yerel TLS Ek Ayari
 
 Kurum tarafindaki TLS zinciri henuz tamamlanamiyorsa mevcut
