@@ -227,10 +227,35 @@
     card.classList.add('mam-login-card-with-locale');
   }
 
-  function restartFreshLogin() {
-    var target = String(window.MAM_LOGIN_START_URL || '').trim();
+  function freshLoginTarget(form) {
+    var configured = String(window.MAM_LOGIN_START_URL || '').trim();
+    if (configured) return configured;
+    try {
+      var loginUrl = new URL(window.location.href);
+      var formUrl = form && form.action ? new URL(form.action, loginUrl) : loginUrl;
+      var client = loginUrl.searchParams.get('client_id') || formUrl.searchParams.get('client_id');
+      if (client !== 'mam-web' || !loginUrl.pathname.startsWith('/realms/mam/')) return '';
+      if (loginUrl.hostname === 'authbelgelik.trt.net.tr' && loginUrl.protocol === 'https:') {
+        return 'https://belgelik.trt.net.tr/oauth2/start?rd=%2F';
+      }
+      if (loginUrl.port === '8081' && /^https?:$/.test(loginUrl.protocol)) {
+        loginUrl.port = '3000';
+        return loginUrl.origin + '/oauth2/start?rd=%2F';
+      }
+    } catch (_error) {}
+    return '';
+  }
+
+  function restartFreshLogin(form, warn) {
+    var target = freshLoginTarget(form);
     if (!target) return false;
     try {
+      if (warn) {
+        var lang = normalize(document.documentElement.lang) || 'tr';
+        window.alert(lang === 'en'
+          ? 'Login took too long. The login process will restart.'
+          : 'Giriş yapmak çok uzun sürdü. Giriş süreci baştan başlayacak.');
+      }
       window.location.replace(target);
       return true;
     } catch (_error) {
@@ -239,21 +264,25 @@
   }
 
   function hasExpiredLoginMessage() {
-    var text = String(document.body && document.body.innerText || '').toLocaleLowerCase('tr-TR');
-    return text.indexOf('giriş yapmak çok uzun sürdü') >= 0
-      || text.indexOf('giriş süreci baştan başlayacak') >= 0
-      || /login.{0,40}(timed out|timeout|too long)/i.test(text);
+    var text = String(document.body && document.body.innerText || '');
+    var turkish = text.toLocaleLowerCase('tr-TR');
+    return turkish.indexOf('giriş yapmak çok uzun sürdü') >= 0
+      || turkish.indexOf('giriş süreci baştan başlayacak') >= 0
+      || /login.{0,40}(timed out|timeout|too long)|took too long to log\s*in/i.test(text);
   }
 
   function installFreshLoginGuard() {
-    if (hasExpiredLoginMessage() && restartFreshLogin()) return;
     var form = document.getElementById('kc-form-login')
       || document.querySelector('form[action*="/login-actions/"]');
-    if (!form) return;
+    if (!form) {
+      if (hasExpiredLoginMessage()) restartFreshLogin(null, false);
+      return;
+    }
     form.addEventListener('submit', function (event) {
-      var staleMs = Math.max(60 * 1000, Number(window.MAM_LOGIN_STALE_MS) || 0);
-      if (Date.now() - pageLoadedAt < staleMs) return;
-      if (restartFreshLogin()) event.preventDefault();
+      var staleMs = Math.max(60 * 1000, Number(window.MAM_LOGIN_STALE_MS) || 25 * 60 * 1000);
+      var expired = hasExpiredLoginMessage();
+      if (!expired && Date.now() - pageLoadedAt < staleMs) return;
+      if (restartFreshLogin(form, !expired)) event.preventDefault();
     }, true);
   }
 

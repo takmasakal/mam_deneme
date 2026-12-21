@@ -13,9 +13,39 @@
     .status-code { font-size: 12rem; font-weight: 600; }
     #more-info.card { border: 1px solid #f0f0f0; }
     footer a { text-decoration: underline; }
+    #oauth-retry-notice { display: none; }
+    .oauth-csrf-retrying #oauth-retry-notice { display: block; }
+    .oauth-csrf-retrying .error-box, .oauth-csrf-retrying footer { display: none; }
   </style>
+  <script>
+    (function () {
+      var prefix = {{.ProxyPrefix}};
+      var status = String({{.StatusCode}});
+      var message = String({{.Message}} || '');
+      if (status !== '403' || window.location.pathname !== prefix + '/callback' || !/csrf (?:token|cookie)/i.test(message)) return;
+
+      try {
+        var retryKey = 'mam_oauth_csrf_retry_at';
+        var now = Date.now();
+        var previous = Number(sessionStorage.getItem(retryKey) || 0);
+        if (previous > 0 && now - previous < 60000) return;
+        sessionStorage.setItem(retryKey, String(now));
+        var rd = '/';
+        var target = new URL(String({{.Redirect}} || '/'), window.location.origin);
+        if (target.origin === window.location.origin && !target.pathname.startsWith(prefix + '/')) {
+          rd = target.pathname + target.search;
+        }
+        document.documentElement.classList.add('oauth-csrf-retrying');
+        document.title = 'Giriş yeniden başlatılıyor';
+        window.location.replace(prefix + '/start?rd=' + encodeURIComponent(rd));
+      } catch (_error) {
+        document.documentElement.classList.remove('oauth-csrf-retrying');
+      }
+    })();
+  </script>
 </head>
 <body class="has-background-light">
+  <section id="oauth-retry-notice" class="section has-text-centered" role="status">Giriş yeniden başlatılıyor…</section>
   <section class="section">
     <div class="box block error-box has-text-centered">
       <div class="status-code">{{.StatusCode}}</div>
@@ -73,21 +103,6 @@
         });
       });
 
-      var message = document.getElementById('oauth-error-message');
-      var text = String(message && message.textContent || '').toLowerCase();
-      if (text.indexOf('valid csrf token') < 0 && text.indexOf('csrf') < 0) return;
-
-      var retryKey = 'mam_oauth_csrf_retry_at';
-      var now = Date.now();
-      var previous = Number(sessionStorage.getItem(retryKey) || 0);
-      if (Number.isFinite(previous) && now - previous < 60000) return;
-      sessionStorage.setItem(retryKey, String(now));
-
-      var rdInput = document.getElementById('oauth-redirect-target');
-      var rd = String(rdInput && rdInput.value || '/');
-      window.setTimeout(function () {
-        window.location.replace('{{.ProxyPrefix}}/start?rd=' + encodeURIComponent(rd));
-      }, 350);
     });
   </script>
 </body>
