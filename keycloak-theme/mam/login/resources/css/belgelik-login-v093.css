@@ -3,7 +3,7 @@
   src: url('../fonts/BakbakOne-Regular.ttf') format('truetype');
   font-weight: 350;
   font-style: normal;
-  font-display: optional;
+  font-display: swap;
 }
 
 :root {
