@@ -1,12 +1,2 @@
 {
-  "keycloak-theme/mam/login/resources/js/mam-login-v093.js": {
-    "no-var": {
-      "count": 51
-    }
-  },
-  "keycloak-theme/mam/login/resources/js/mam-login.js": {
-    "no-var": {
-      "count": 51
-    }
-  }
 }
