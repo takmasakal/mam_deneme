@@ -50,7 +50,6 @@
   function bind() {
     if (ensureDefaultTurkishLocale()) return;
     moveHeaderIntoLoginCard();
-    styleBrand();
     installNativeLocaleSelect();
     installThemeSelect();
     installThemeShortcut();
@@ -79,6 +78,7 @@
   function applyTheme(value) {
     var theme = value === 'dark' ? 'dark' : 'light';
     document.documentElement.dataset.theme = theme;
+    setThemeStylesheet(theme);
   }
 
   function storedTheme() {
@@ -87,10 +87,30 @@
     try {
       var localTheme = localStorage.getItem(THEME_KEY);
       if (cookieTheme === 'dark' || cookieTheme === 'light') return cookieTheme;
-      return localTheme === 'dark' ? 'dark' : 'light';
+      return localTheme === 'light' ? 'light' : 'dark';
     } catch (_error) {
-      return cookieTheme === 'dark' ? 'dark' : 'light';
+      return cookieTheme === 'light' ? 'light' : 'dark';
     }
+  }
+
+  function setThemeStylesheet(theme) {
+    var id = 'mam-login-light-theme';
+    var lightStylesheet = document.getElementById(id);
+    if (theme !== 'light') {
+      if (lightStylesheet) lightStylesheet.remove();
+      return;
+    }
+    if (lightStylesheet) return;
+
+    var darkStylesheet = Array.from(document.querySelectorAll('link[rel="stylesheet"]'))
+      .find(function (link) { return link.href.indexOf('belgelik-login-v093.css') !== -1; });
+    if (!darkStylesheet) return;
+
+    var link = document.createElement('link');
+    link.id = id;
+    link.rel = 'stylesheet';
+    link.href = darkStylesheet.href.replace('belgelik-login-v093.css', 'belgelik-login-v095-light.css');
+    document.head.appendChild(link);
   }
 
   function setTheme(value) {
