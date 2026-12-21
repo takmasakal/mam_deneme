@@ -101,7 +101,8 @@ async function run() {
         }
       ]
     },
-    '/api/admin/runtime-diagnostics?limit=100': { activeUsers: [], errors: [] }
+    '/api/admin/runtime-diagnostics?limit=100&mediaJobDays=5': { activeUsers: [], errors: [], failedJobs: [{ jobType: 'subtitle', message: 'Failed subtitle' }] },
+    '/api/admin/runtime-diagnostics?limit=100&mediaJobDays=1': { activeUsers: [], errors: [], failedJobs: [] }
   };
   responses['/api/admin/system-health?mediaJobDays=5'] = responses['/api/admin/system-health'];
   responses['/api/admin/system-health?mediaJobDays=1'] = responses['/api/admin/system-health'];
@@ -166,6 +167,8 @@ async function run() {
   assert(elements.systemJobStatus.innerHTML.includes('health_job_status_running'));
   assert(elements.systemJobStatus.innerHTML.includes('health_job_phase_generating_proxy'));
   assert.strictEqual(diagnosticsRenders, 1);
+  assert(calls.includes('/api/admin/runtime-diagnostics?limit=100&mediaJobDays=5'));
+  assert.strictEqual(module.jobTypeLabel('subtitle'), 'health_subtitle_jobs');
 
   const filterChange = (key, value) => elements.systemJobStatus.dispatch('change', {
     target: {
@@ -220,6 +223,7 @@ async function run() {
   });
   assert.strictEqual(calls.length, 16, 'refresh button reloads all health endpoints');
   assert(calls.includes('/api/admin/system-health?mediaJobDays=1&refresh=1'), 'refresh button bypasses server health cache');
+  assert(calls.includes('/api/admin/runtime-diagnostics?limit=100&mediaJobDays=1'));
 
   console.log('admin system health tests passed');
 }
