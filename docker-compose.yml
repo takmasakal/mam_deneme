@@ -35,18 +35,14 @@ services:
 
   app:
     image: kaisha-app:latest
+    pull_policy: never
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.kaisha
       args:
         BUILDKIT_INLINE_CACHE: "1"
-        INSTALL_LIBREOFFICE: ${INSTALL_LIBREOFFICE:-true}
-        PRELOAD_ML_MODELS: ${PRELOAD_ML_MODELS:-true}
-        PRELOAD_PADDLE_OCR: ${PRELOAD_PADDLE_OCR:-true}
-        PRELOAD_MARIAN_TRANSLATION: ${PRELOAD_MARIAN_TRANSLATION:-false}
-        WHISPER_MODEL: ${WHISPER_MODEL:-small}
-        TORCH_WHEEL_INDEX_URL: ${TORCH_WHEEL_INDEX_URL:-https://download.pytorch.org/whl/cpu}
-        HF_TOKEN: ${HF_TOKEN:-}
+        MAM_RUNTIME_IMAGE: ${KAISHA_RUNTIME_IMAGE:-kaisha-runtime:latest}
+        KAISHA_RUNTIME_IMAGE_ID: ${KAISHA_RUNTIME_IMAGE_ID:-unknown}
         MAM_GIT_COMMIT: ${MAM_GIT_COMMIT:-unknown}
         MAM_GIT_BRANCH: ${MAM_GIT_BRANCH:-unknown}
         MAM_BUILD_DATE: ${MAM_BUILD_DATE:-unknown}
@@ -291,14 +287,14 @@ services:
 
   s3-share-worker:
     profiles: [s3-sharing]
+    image: kaisha-s3-share-worker:latest
+    pull_policy: never
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.kaisha
       args:
-        MAM_RUNTIME_IMAGE: ${MAM_RUNTIME_IMAGE:-mam_deneme-runtime:latest}
-        INSTALL_LIBREOFFICE: ${INSTALL_LIBREOFFICE:-false}
-        PRELOAD_ML_MODELS: "false"
-        PRELOAD_PADDLE_OCR: "false"
+        MAM_RUNTIME_IMAGE: ${KAISHA_RUNTIME_IMAGE:-kaisha-runtime:latest}
+        KAISHA_RUNTIME_IMAGE_ID: ${KAISHA_RUNTIME_IMAGE_ID:-unknown}
         MAM_GIT_COMMIT: ${MAM_GIT_COMMIT:-unknown}
         MAM_GIT_BRANCH: ${MAM_GIT_BRANCH:-unknown}
         MAM_BUILD_DATE: ${MAM_BUILD_DATE:-unknown}

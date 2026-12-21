@@ -55,6 +55,7 @@ export_build_metadata() {
 
 APP_IMAGE_INPUTS=(
   Dockerfile
+  Dockerfile.kaisha
   package.json
   package-lock.json
   src
@@ -77,6 +78,8 @@ dc() {
   # shellcheck disable=SC2086
   ${DOCKER_CMD} compose "${compose_args[@]}" "$@"
 }
+
+source "${ROOT_DIR}/deploy/kaisha-runtime.sh"
 
 preflight_local_compose_override() {
   if (( ${#COMPOSE_FILES[@]} > 4 )); then
@@ -158,7 +161,8 @@ print_running_version() {
 
 app_image_inputs_are_dirty() {
   ! git diff --quiet --ignore-submodules -- "${APP_IMAGE_INPUTS[@]}" 2>/dev/null \
-    || ! git diff --cached --quiet --ignore-submodules -- "${APP_IMAGE_INPUTS[@]}" 2>/dev/null
+    || ! git diff --cached --quiet --ignore-submodules -- "${APP_IMAGE_INPUTS[@]}" 2>/dev/null \
+    || [[ -n "$(git ls-files --others --exclude-standard -- "${APP_IMAGE_INPUTS[@]}")" ]]
 }
 
 app_image_matches_current_commit() {
@@ -168,7 +172,7 @@ app_image_matches_current_commit() {
   fi
 
   local image_id image_commit
-  image_id="$(dc images -q app 2>/dev/null | tail -n1 || true)"
+  image_id="${KAISHA_APP_IMAGE}"
   if [[ -z "${image_id}" ]]; then
     return 1
   fi
@@ -179,7 +183,8 @@ app_image_matches_current_commit() {
     return 1
   fi
 
-  git cat-file -e "${image_commit}^{commit}" 2>/dev/null \
+  image_uses_kaisha_runtime "${image_id}" \
+    && git cat-file -e "${image_commit}^{commit}" 2>/dev/null \
     && git diff --quiet "${image_commit}" -- "${APP_IMAGE_INPUTS[@]}"
 }
 
@@ -195,7 +200,8 @@ s3_worker_image_matches_current_commit() {
     return 1
   fi
 
-  git cat-file -e "${image_commit}^{commit}" 2>/dev/null \
+  image_uses_kaisha_runtime kaisha-s3-share-worker \
+    && git cat-file -e "${image_commit}^{commit}" 2>/dev/null \
     && git diff --quiet "${image_commit}" -- "${APP_IMAGE_INPUTS[@]}"
 }
 
@@ -204,17 +210,20 @@ build_s3_worker_if_needed() {
     echo "S3 worker image already matches app sources for ${MAM_GIT_BRANCH}@${MAM_GIT_COMMIT}; skipping build."
   else
     echo "Building S3 worker image for ${MAM_GIT_BRANCH}@${MAM_GIT_COMMIT}."
-    dc build s3-share-worker
+    dc build --builder "${KAISHA_BUILD_BUILDER}" s3-share-worker
   fi
 }
 
 up_stack_with_current_image_cache() {
+  if ! ${DOCKER_CMD} image inspect "${KAISHA_OAUTH_IMAGE}" >/dev/null 2>&1; then
+    dc build --builder "${KAISHA_BUILD_BUILDER}" oauth2-proxy
+  fi
   if app_image_matches_current_commit; then
     echo "App image already matches app sources for ${MAM_GIT_BRANCH}@${MAM_GIT_COMMIT}; starting without rebuild."
-    dc up -d
+    dc up -d --no-build
   else
     echo "Building app image for ${MAM_GIT_BRANCH}@${MAM_GIT_COMMIT}."
-    dc build app
+    dc build --builder "${KAISHA_BUILD_BUILDER}" app
     dc up -d --no-build
   fi
 }
@@ -343,6 +352,7 @@ usage() {
 Usage:
   ./deploy/mam-kaisha.sh init [MAM_HOST] [KEYCLOAK_HOST] [OFFICE_HOST] [WHITELIST_DOMAIN]
   ./deploy/mam-kaisha.sh build
+  ./deploy/mam-kaisha.sh build-runtime [--force]  # prepare runtime; force refreshes dependencies
   ./deploy/mam-kaisha.sh up            # normal start, S3 sharing off
   ./deploy/mam-kaisha.sh up -s3        # start with S3 sharing worker enabled
   ./deploy/mam-kaisha.sh down           # enable maintenance first, then stop containers
@@ -365,7 +375,7 @@ HELP
 
 cmd="${1:-}"
 case "${cmd}" in
-  build|up|down|restart|ps|logs|version|maintenance-restart)
+  build|build-runtime|up|down|restart|ps|logs|version|maintenance-restart)
     configure_local_compose_override
     ;;
 esac
@@ -380,8 +390,17 @@ case "${cmd}" in
     ensure_s3_share_credentials_key
     ensure_external_volumes
     export_build_metadata
+    ensure_kaisha_runtime
     echo "Building MAM app from ${MAM_GIT_BRANCH}@${MAM_GIT_COMMIT} (${MAM_BUILD_DATE})"
-    dc build app oauth2-proxy
+    dc build --builder "${KAISHA_BUILD_BUILDER}" app oauth2-proxy
+    ;;
+  build-runtime)
+    if [[ "$#" -gt 2 || ( "$#" -eq 2 && "${2}" != "--force" ) ]]; then usage; exit 2; fi
+    ensure_init
+    preflight_local_compose_override
+    if [[ -z "${DOCKER_CMD}" ]]; then DOCKER_CMD="$(detect_docker_cmd)"; fi
+    [[ -n "${DOCKER_CMD}" ]] || { echo "Docker daemon is not reachable." >&2; exit 1; }
+    ensure_kaisha_runtime "${2:-}"
     ;;
   up)
     shift || true
@@ -401,6 +420,7 @@ case "${cmd}" in
     ensure_s3_share_credentials_key
     ensure_external_volumes
     export_build_metadata
+    ensure_kaisha_runtime
 
     # ADDED:
     # "up" sırasında kullanıcı trafiğinin erken açılmaması için
@@ -468,6 +488,7 @@ case "${cmd}" in
     ensure_s3_share_credentials_key
     ensure_external_volumes
     export_build_metadata
+    ensure_kaisha_runtime
 
     # ADDED:
     # Restart başlamadan önce maintenance modunu aç.

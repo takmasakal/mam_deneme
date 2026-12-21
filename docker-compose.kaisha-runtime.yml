@@ -1,0 +1,15 @@
+services:
+  kaisha-runtime:
+    image: ${KAISHA_RUNTIME_IMAGE:-kaisha-runtime:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runtime
+      args:
+        INSTALL_LIBREOFFICE: ${INSTALL_LIBREOFFICE:-true}
+        PRELOAD_ML_MODELS: ${PRELOAD_ML_MODELS:-true}
+        PRELOAD_PADDLE_OCR: ${PRELOAD_PADDLE_OCR:-true}
+        PRELOAD_MARIAN_TRANSLATION: ${PRELOAD_MARIAN_TRANSLATION:-false}
+        WHISPER_MODEL: ${WHISPER_MODEL:-small}
+        TORCH_WHEEL_INDEX_URL: ${TORCH_WHEEL_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+        HF_TOKEN: ${HF_TOKEN:-}

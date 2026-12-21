@@ -3,7 +3,10 @@ services:
     profiles: [processing-workers]
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.kaisha
+      args:
+        MAM_RUNTIME_IMAGE: ${KAISHA_RUNTIME_IMAGE:-kaisha-runtime:latest}
+        KAISHA_RUNTIME_IMAGE_ID: ${KAISHA_RUNTIME_IMAGE_ID:-unknown}
     command: npm run worker:media
     environment:
       PORT: 8090
@@ -23,7 +26,10 @@ services:
     profiles: [processing-workers]
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.kaisha
+      args:
+        MAM_RUNTIME_IMAGE: ${KAISHA_RUNTIME_IMAGE:-kaisha-runtime:latest}
+        KAISHA_RUNTIME_IMAGE_ID: ${KAISHA_RUNTIME_IMAGE_ID:-unknown}
     command: npm run worker:ai
     environment:
       PORT: 8091

@@ -151,6 +151,41 @@ Bu komut once maintenance modunu acar, sonra container'lari kapatir. Uygulama ka
 
 ## 5. Docker Image, CPU/GPU Torch ve Cache
 
+### Kalici runtime imaji
+
+Belgelik deployment'i iki ayri yerel image kullanir:
+
+- `kaisha-runtime:latest`: FFmpeg, PostgreSQL client, Restic, LibreOffice (etkinse), Python/ML bagimliliklari ve secilen model preload ayarlari.
+- `kaisha-app:latest` ve `kaisha-s3-share-worker:latest`: ayni runtime tabani uzerinde uygulama kodu ve Node.js paketleri.
+
+`./deploy/mam-kaisha.sh up`, `up -s3`, `restart`, `restart -s3` ve `build` runtime image'ini otomatik kontrol eder. Image yoksa veya Dockerfile/model hazirlama betigi ya da runtime build ayarlari degismisse once runtime build edilir. Yalnizca web/backend kaynak kodu degisirse runtime yeniden kurulmaz. Ayni image kullaniliyorsa uygulama ve S3 worker build'i de atlanir.
+
+Ilk geciste bir defalik uzun OS/ML build beklenir. Mevcut upload dizini, PostgreSQL volume'lari ve `kaisha_model_cache` korunur. Mevcut model cache'in hazir oldugu dogrulanmissa ve modele yeniden indirme gerekmiyorsa `.env.kaisha` icinde `PRELOAD_ML_MODELS=false` kullanilabilir; yeni bir kurulumda bunu varsaymayin. Model dosyalari `./deploy/prepare-models.sh` ile ayri hazirlanabilir.
+
+```bash
+./deploy/mam-kaisha.sh build-runtime         # eksik/degismis runtime'i hazirla
+./deploy/mam-kaisha.sh up -s3                # runtime ve uygulama/worker kontrolu
+./deploy/mam-kaisha.sh build-runtime --force # bilerek tam runtime rebuild + base pull
+```
+
+Runtime tag'i gerektiginde `KAISHA_RUNTIME_IMAGE=kaisha-runtime:latest` ile ayarlanir; MetMAM image tag'iyle karistirilmamalidir. Build yerel Docker daemon'inin `docker` driver'li builder'ini kullanir, bu nedenle ayri bir Docker Hub runtime image'i gerekmez. Dogrudan `docker compose up` veya `docker compose build app` calistirmadan once runtime'i `build-runtime` ile hazirlayin; normal deployment icin `mam-kaisha.sh` kullanin.
+
+Opsiyonel `docker-compose.processing-workers.yml` overlay'i de ayni runtime tabanini kullanir; bu worker'lar normal `up` veya `up -s3` ile baslatilmaz. Manuel worker build'lerinden once `build-runtime` calistirin.
+
+Model cache ve veritabani volume'larini silmeyin. `docker builder prune` yalnizca build cache'i temizlese bile app/worker katmanlarinda tekrar npm kurulumu gerekebilir; runtime image'i yerel olarak mevcutsa OS/ML katmanlari yeniden kurulmaz. `docker system prune -a` runtime tag'ini de silebilir. Daha sonra runtime eksikse otomatik yeniden olusturulur.
+
+Image kontrolu:
+
+```bash
+docker image inspect kaisha-runtime:latest --format '{{.Id}}'
+docker image inspect kaisha-app:latest --format '{{index .Config.Labels "org.belgelik.runtime.image-id"}}'
+docker image inspect kaisha-s3-share-worker:latest --format '{{index .Config.Labels "org.belgelik.runtime.image-id"}}'
+```
+
+Ilk iki ID eslesmeli; S3 aciksa ucuncusu da ayni olmali. Runtime build basarisizsa up/restart mevcut stack'i kapatmadan durur.
+
+### CPU/GPU
+
 Kaisha build'i varsayilan olarak CPU-only PyTorch wheel index'i kullanir:
 
 ```text

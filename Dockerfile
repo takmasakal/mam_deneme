@@ -77,16 +77,11 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
   && apt-get install -y --no-install-recommends libheif-examples \
   && rm -rf /var/lib/apt/lists/*
 
-FROM deps
+FROM deps AS runtime
 
 WORKDIR /app
 
 RUN pip3 install --no-cache-dir --break-system-packages 'psycopg[binary]>=3.2,<4' sherpa-onnx==1.13.7
-
-COPY package*.json ./
-RUN --mount=type=cache,target=/root/.npm,sharing=locked \
-  npm ci --omit=dev --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000 \
-  && npm cache clean --force
 
 COPY scripts/prepare_offline_models.py ./scripts/prepare_offline_models.py
 
@@ -96,6 +91,16 @@ RUN mkdir -p /opt/mam-models/huggingface /opt/mam-models/paddle /opt/mam-models/
     else \
       echo "Skipping offline model preload. Set PRELOAD_ML_MODELS=true to bake model caches into the image."; \
     fi
+
+ARG KAISHA_RUNTIME_INPUT_HASH=unknown
+LABEL org.belgelik.runtime.input-hash="${KAISHA_RUNTIME_INPUT_HASH}"
+
+FROM runtime
+
+COPY package*.json ./
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+  npm ci --omit=dev --fetch-retries=5 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=120000 \
+  && npm cache clean --force
 
 COPY scripts ./scripts
 COPY public ./public
