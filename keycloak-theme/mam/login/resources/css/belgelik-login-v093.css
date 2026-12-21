@@ -358,9 +358,23 @@ a[href*='login-actions/reset-credentials'] {
   margin: auto !important;
 }
 
+.mam-login-card-with-header #kc-header {
+  margin-top: 58px !important;
+}
+
+.mam-theme-control {
+  position: absolute !important;
+  top: 30px !important;
+  right: 18px !important;
+  z-index: 10 !important;
+  margin: 0 !important;
+}
+
 #kc-locale {
   color: #e7ebf2 !important;
-  position: relative !important;
+  position: absolute !important;
+  top: 30px !important;
+  left: 18px !important;
   display: inline-block !important;
   z-index: 1000 !important;
   align-self: flex-start !important;
@@ -381,6 +395,7 @@ a[href*='login-actions/reset-credentials'] {
   display: none !important;
 }
 
+html:not([data-theme='light']) .mam-theme-select,
 .mam-locale-select {
   appearance: auto !important;
   -webkit-appearance: menulist !important;
@@ -399,12 +414,14 @@ a[href*='login-actions/reset-credentials'] {
   line-height: 1 !important;
 }
 
+html:not([data-theme='light']) .mam-theme-select:focus,
 .mam-locale-select:focus {
   border-color: #e2a63b !important;
   box-shadow: 0 0 0 3px rgba(226, 166, 59, 0.18) !important;
   outline: 0 !important;
 }
 
+html:not([data-theme='light']) .mam-theme-select option,
 .mam-locale-select option {
   background: #1f2128 !important;
   color: #ffffff !important;
