@@ -454,7 +454,7 @@
         api('/api/admin/workflow-tracking'),
         api('/api/admin/ffmpeg-health'),
         api(`/api/admin/system-health?mediaJobDays=${encodeURIComponent(String(mediaJobFilters.days))}${options.forceServer ? '&refresh=1' : ''}`),
-        api('/api/admin/runtime-diagnostics?limit=100').catch(() => null)
+        loadDiagnostics().catch(() => null)
       ]).then(([tracking, health, systemHealth, diagnostics]) => {
         lastPayload = { tracking, health, systemHealth, diagnostics };
         render(lastPayload);
@@ -477,7 +477,11 @@
       pendingRequest = null;
     }
 
-    return { refresh, rerender, clear, renderSystemHealth };
+    function loadDiagnostics() {
+      return api(`/api/admin/runtime-diagnostics?limit=100&mediaJobDays=${mediaJobFilters.days}`);
+    }
+
+    return { refresh, rerender, clear, renderSystemHealth, loadDiagnostics, jobTypeLabel };
   }
 
   global.createAdminSystemHealthModule = createAdminSystemHealthModule;

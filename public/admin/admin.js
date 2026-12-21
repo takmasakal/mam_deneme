@@ -314,7 +314,10 @@
 
   function renderRuntimeDiagnostics(payload = {}) {
     const activeUsers = Array.isArray(payload.activeUsers) ? payload.activeUsers : [];
-    const errors = Array.isArray(payload.errors) ? payload.errors : [];
+    const errors = [
+      ...(Array.isArray(payload.failedJobs) ? payload.failedJobs : []),
+      ...(Array.isArray(payload.errors) ? payload.errors : [])
+    ].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
     byId('overviewActiveUsers').textContent = String(activeUsers.length);
     byId('activeUsersRows').innerHTML = activeUsers.length ? activeUsers.map((user) => {
       const actor = user.displayName || user.username || user.email || user.actor || 'unknown';
@@ -322,6 +325,9 @@
       return `<article class="diagnostic-row"><strong>${escapeHtml(actor)}</strong><span>${escapeHtml(t('last_seen'))}: ${escapeHtml(formatDateTime(user.lastSeenAt))} | ${escapeHtml(t('last_request'))}: ${escapeHtml(request)} | ${escapeHtml(t('ip_address'))}: ${escapeHtml(user.ip || '—')}</span>${user.userAgent ? `<small>${escapeHtml(t('user_agent'))}: ${escapeHtml(user.userAgent)}</small>` : ''}</article>`;
     }).join('') : `<div class="diagnostic-empty">${escapeHtml(t('diagnostics_empty'))}</div>`;
     byId('runtimeErrorRows').innerHTML = errors.length ? errors.map((item) => {
+      if (item.jobType) {
+        return `<article class="diagnostic-row is-error"><strong>${escapeHtml(formatDateTime(item.createdAt))} · ${escapeHtml(healthModule.jobTypeLabel(item.jobType))}</strong><span>${escapeHtml(item.assetTitle || '—')}</span><small>${escapeHtml(item.message || t('health_job_status_failed'))}</small></article>`;
+      }
       const path = `${item.method || ''} ${item.path || ''}`.trim();
       return `<article class="diagnostic-row is-error"><strong>${escapeHtml(formatDateTime(item.createdAt))} · ${escapeHtml(item.actor || 'system')}</strong><span>${escapeHtml(t('error_source'))}: ${escapeHtml(item.source || '—')}${item.status ? ` | ${escapeHtml(t('error_status'))}: ${escapeHtml(String(item.status))}` : ''}${path ? ` | ${escapeHtml(path)}` : ''}</span><small>${escapeHtml(item.message || '—')}</small>${item.stack ? `<pre>${escapeHtml(item.stack)}</pre>` : ''}</article>`;
     }).join('') : `<div class="diagnostic-empty">${escapeHtml(t('diagnostics_empty'))}</div>`;
@@ -430,7 +436,7 @@
     byId('diagnosticsMessage').textContent = '';
     byId('refreshDiagnosticsBtn').disabled = true;
     try {
-      renderRuntimeDiagnostics(await api('/api/admin/runtime-diagnostics?limit=100'));
+      renderRuntimeDiagnostics(await healthModule.loadDiagnostics());
     } catch (error) {
       byId('diagnosticsMessage').textContent = `${t('diagnostics_load_failed')} ${String(error?.message || '')}`.trim();
     } finally {

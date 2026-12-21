@@ -3825,7 +3825,21 @@ app.post('/api/admin/api-token/rotate', async (_req, res) => {
 app.get('/api/admin/runtime-diagnostics', async (req, res) => {
   try {
     const limit = Math.max(1, Math.min(300, Number(req.query.limit) || 100));
+    const days = Math.max(1, Math.min(30, Math.trunc(Number(req.query.mediaJobDays)) || 5));
+    const failedJobs = req.query.mediaJobDays ? (await pool.query(
+      `SELECT j.job_type AS "jobType", j.updated_at AS "createdAt",
+              COALESCE(NULLIF(a.title, ''), j.asset_id, j.job_id) AS "assetTitle",
+              LEFT(j.error_text, 2000) AS message
+         FROM media_processing_jobs j
+         LEFT JOIN assets a ON a.id = j.asset_id
+        WHERE j.status = 'failed'
+          AND j.job_type IN ('subtitle', 'video_ocr', 'photo_ocr', 'metadata_enrichment', 'proxy')
+          AND j.updated_at >= NOW() - ($1::int * INTERVAL '1 day')
+        ORDER BY j.updated_at DESC, j.job_id DESC
+        LIMIT $2`, [days, limit]
+    )).rows : [];
     return res.json({
+      failedJobs,
       activeUsers: typeof getActiveUsers === 'function' ? getActiveUsers() : [],
       errors: typeof getRuntimeErrorLogs === 'function' ? getRuntimeErrorLogs(limit) : []
     });
@@ -4012,10 +4026,7 @@ app.get('/api/admin/system-health', async (req, res) => {
       );
     }
 
-    const [proxyRunning, proxyFailed] = [
-      Array.from(proxyJobs.values()).filter((job) => ['running', 'queued'].includes(String(job.status || ''))).length,
-      Array.from(proxyJobs.values()).filter((job) => String(job.status || '') === 'failed').length
-    ];
+    const proxyRunning = Array.from(proxyJobs.values()).filter((job) => ['running', 'queued'].includes(String(job.status || ''))).length;
     const mediaJobsStats = await pool.query(
       `
         SELECT job_type, status, COUNT(*)::int AS count
@@ -4031,6 +4042,7 @@ app.get('/api/admin/system-health', async (req, res) => {
       const key = `${String(row.job_type || '')}:${String(row.status || '')}`;
       mediaCounts[key] = Number(row.count || 0);
     });
+    const proxyFailed = mediaCounts['proxy:failed'] || 0;
     const subtitleRunning = (mediaCounts['subtitle:running'] || 0) + (mediaCounts['subtitle:queued'] || 0);
     const ocrRunning = ['video_ocr', 'photo_ocr'].reduce((sum, type) => sum
       + (mediaCounts[`${type}:running`] || 0) + (mediaCounts[`${type}:queued`] || 0), 0);
