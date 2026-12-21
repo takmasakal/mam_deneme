@@ -904,7 +904,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
 
   const renderAudioStreamOptions = () => {
     const streamOptions = getAudioStreamOptions();
-    const rows = [`<option value="">${escapeHtml(t('subtitle_audio_stream_default'))}</option>`];
+    const rows = [`<option value="">${escapeHtml(t(streamOptions.length > 1 ? 'subtitle_audio_stream_select' : 'subtitle_audio_stream_default'))}</option>`];
     streamOptions.forEach((item) => {
       rows.push(`<option value="${escapeHtml(String(item.index))}">${escapeHtml(item.label || `A${Number(item.order || 0) + 1}`)}</option>`);
     });
@@ -1289,6 +1289,12 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
   };
 
   const onGenerate = async () => {
+    const audioStreamIndex = getSelectedAudioStream();
+    if (getAudioStreamOptions().length > 1 && audioStreamIndex == null) {
+      alert(t('subtitle_audio_stream_required'));
+      audioStreamSelect.focus();
+      return;
+    }
     const lang = getLang();
     if (!isValidLang(lang)) {
       alert(t('subtitle_language_code_required'));
@@ -1301,6 +1307,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
       const requestedLabel = String(labelInput.value || '').trim() || (model === 'small' ? 'auto-whisper' : model);
       const queued = await api(`/api/assets/${asset.id}/subtitles/generate`, {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept-Language': currentLang },
         body: JSON.stringify({
           lang,
           label: requestedLabel,
@@ -1308,7 +1315,7 @@ function initVideoSubtitleTools(mediaEl, asset, root = document) {
           useWhisperX: false,
           turkishAiCorrect: lang === 'tr',
           useZemberekLexicon: lang === 'tr' && zemberekCheck.checked,
-          audioStreamIndex: getSelectedAudioStream(),
+          audioStreamIndex,
           audioChannelIndex: getSelectedAudioChannel(),
           sourceVersionId: currentSourceVersionId()
         })
