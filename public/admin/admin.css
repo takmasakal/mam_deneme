@@ -97,6 +97,11 @@ a { color: inherit; }
 
 .system-job-status-head { min-height: 62px; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--v2-border); }
 .system-job-status-title { display: flex; align-items: center; gap: 10px; }.system-job-status-title h3 { display: none; }.mediaJobsRefreshBtn { width: 34px; height: 34px; border: 1px solid var(--v2-border); border-radius: 7px; background: var(--v2-surface-raised); color: var(--v2-text); cursor: pointer; }
+.jobs-heading { align-items: center; }
+.jobs-heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: 0 0 auto; }
+.jobs-heading-actions #mediaJobFilters, .jobs-heading-actions .media-job-filters { display: flex; align-items: center; }
+.jobs-heading-actions .media-job-filters select { min-width: 140px; }
+.jobs-heading-actions [data-clear-history="jobs"] { min-height: 38px; }
 .media-jobs-table-wrap { overflow-x: auto; }.media-jobs-table { width: 100%; min-width: 920px; border-collapse: collapse; table-layout: auto; }
 .media-jobs-table th { height: 43px; padding: 0 14px; color: #aebbc9; background: var(--v2-surface-raised); border-bottom: 1px solid var(--v2-border); text-align: left; font-size: 11px; font-weight: 650; white-space: nowrap; }
 .media-jobs-table td { height: 52px; padding: 8px 14px; border-bottom: 1px solid var(--v2-border); color: #d7dfe9; font-size: 12px; vertical-align: middle; }
@@ -107,6 +112,10 @@ a { color: inherit; }
 .media-job-column-filter { position: relative; }.media-job-filter-menu { position: relative; }.media-job-filter-menu summary { list-style: none; cursor: pointer; color: #b8c5d4; }.media-job-filter-menu summary::-webkit-details-marker { display: none; }.media-job-filter-menu summary::after { content: '⌄'; margin-left: 7px; }
 .media-job-filter-options { position: fixed; z-index: 30; padding: 5px; min-width: 180px; border: 1px solid var(--v2-border-strong); border-radius: 7px; background: #101a26; box-shadow: 0 14px 34px rgba(0,0,0,.32); display: grid; }
 .media-job-filter-options button { padding: 8px 10px; border: 0; border-radius: 5px; color: #cbd5e1; background: transparent; text-align: left; cursor: pointer; }.media-job-filter-options button:hover, .media-job-filter-options button.is-selected { color: var(--v2-text); background: rgba(255,255,255,.06); }
+@media (max-width: 820px) {
+  .jobs-heading { align-items: flex-start; flex-direction: column; }
+  .jobs-heading-actions { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+}
 .danger { min-height: 30px; padding: 0 10px; border: 1px solid rgba(242,96,96,.45); border-radius: 6px; background: rgba(242,96,96,.08); color: #ffaaaa; cursor: pointer; }
 .diagnostics-view { display: block; }.diagnostics-view[hidden] { display: none; }
 .diagnostics-head { margin-bottom: 12px; }
