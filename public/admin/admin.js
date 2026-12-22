@@ -69,6 +69,9 @@
       actor: 'Actor', action: 'Action', all_actions: 'All actions', asset: 'Asset', from_date: 'From', to_date: 'To', filter: 'Filter',
       export_csv: 'Export CSV', delete_range: 'Delete Range', audit_history_subtitle: 'Recorded administrative and asset activity',
       previous: 'Previous', next: 'Next', retention: 'Retention', retention_subtitle: 'Control how long operational records are kept',
+      clear_jobs_history: 'Clear job history', clear_errors_history: 'Clear errors',
+      confirm_clear_jobs: 'Clear finished jobs from all dates and their errors for everyone? Active jobs, files and audit records will be kept.',
+      confirm_clear_errors: 'Clear runtime errors and dismiss failed job alerts from all dates for everyone? Job history will be kept.',
       audit_retention_days: 'Audit retention (days)', job_retention_days: 'Media-job retention (days)', save: 'Save',
       asset_uploaded: 'Asset uploaded', asset_created: 'Asset created', asset_updated: 'Asset updated', asset_trashed: 'Moved to trash',
       asset_restored: 'Asset restored', asset_deleted: 'Permanently deleted', asset_downloaded: 'Asset downloaded',
@@ -125,6 +128,9 @@
       actor: 'Kullanıcı', action: 'İşlem', all_actions: 'Tüm işlemler', asset: 'Varlık', from_date: 'Başlangıç', to_date: 'Bitiş', filter: 'Filtrele',
       export_csv: 'CSV Aktar', delete_range: 'Aralığı Sil', audit_history_subtitle: 'Kaydedilmiş yönetim ve varlık hareketleri',
       previous: 'Önceki', next: 'Sonraki', retention: 'Saklama Süresi', retention_subtitle: 'Operasyon kayıtlarının ne kadar tutulacağını yönetin',
+      clear_jobs_history: 'Görev Geçmişini Temizle', clear_errors_history: 'Hataları Temizle',
+      confirm_clear_jobs: 'Tüm tarihlerdeki sonuçlanmış görevler ve ilgili hatalar herkesin listesinden kaldırılsın mı? Aktif işler, dosyalar ve denetim kayıtları korunur.',
+      confirm_clear_errors: 'Tüm tarihlerdeki çalışma zamanı hataları ve başarısız görev uyarıları herkes için temizlensin mi? Görev geçmişi korunur.',
       audit_retention_days: 'Audit saklama süresi (gün)', job_retention_days: 'Medya görevi saklama süresi (gün)', save: 'Kaydet',
       asset_uploaded: 'Varlık yüklendi', asset_created: 'Varlık oluşturuldu', asset_updated: 'Varlık güncellendi', asset_trashed: 'Çöpe taşındı',
       asset_restored: 'Varlık geri yüklendi', asset_deleted: 'Kalıcı silindi', asset_downloaded: 'Varlık indirildi',
@@ -371,6 +377,9 @@
   }
 
   function applyAdminAccess() {
+    const superAdmin = Boolean(adminPermissions?.isSuperAdmin);
+    document.querySelectorAll('[data-clear-history]').forEach(button => { button.hidden = !superAdmin; });
+    byId('retentionForm').querySelector('fieldset').disabled = !superAdmin;
     const allowed = allowedAdminViews();
     const view = getActiveView();
     byId('v2MetadataSettingsForm').hidden = Boolean(adminPermissions?.canAccessMetadataAdmin && !canUseFullAdmin());
@@ -1331,6 +1340,23 @@
       if (!['Enter', ' '].includes(event.key)) return;
       event.preventDefault();
       open();
+    });
+  });
+  document.querySelectorAll('[data-clear-history]').forEach(button => {
+    button.addEventListener('click', async () => {
+      const scope = button.dataset.clearHistory;
+      if (!adminPermissions?.isSuperAdmin || !global.confirm(t('confirm_clear_' + scope))) return;
+      button.disabled = true;
+      try {
+        await api('/api/admin/history/' + scope + '/clear', { method: 'POST', body: '{}' });
+        healthModule.clear();
+        if (scope === 'errors') await refreshDiagnostics();
+        else await refresh({ force: true, forceServer: true });
+      } catch (error) {
+        global.alert(error.message);
+      } finally {
+        button.disabled = false;
+      }
     });
   });
   byId('refreshDiagnosticsBtn').addEventListener('click', refreshDiagnostics);

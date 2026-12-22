@@ -82,6 +82,7 @@
           <section class="v2-panel jobs-panel" aria-labelledby="jobsTitle" data-v2-view="health">
             <div class="panel-heading jobs-heading">
               <div><h2 id="jobsTitle" data-v2-i18n="recent_processing_jobs">Recent Processing Jobs</h2><p data-v2-i18n="recent_processing_jobs_subtitle">Latest asset processing jobs across the system</p></div>
+              <button hidden type="button" class="secondary-button" data-clear-history="jobs" data-v2-i18n="clear_jobs_history">Clear job history</button>
             </div>
             <div id="systemJobStatus" class="system-job-status"></div>
           </section>
@@ -90,7 +91,10 @@
             <section class="v2-panel diagnostics-panel" aria-labelledby="activeUsersTitle">
               <div class="diagnostics-head"><h3 id="activeUsersTitle" data-v2-i18n="active_users">Active Users</h3><button id="refreshDiagnosticsBtn" class="secondary-button" type="button" data-v2-i18n="refresh">Refresh</button></div>
               <div id="activeUsersRows" class="diagnostic-list"></div>
-              <h3 id="runtimeErrorsTitle" data-v2-i18n="runtime_errors">Runtime Errors</h3>
+              <div class="diagnostics-head" style="margin-top: 16px">
+                <h3 id="runtimeErrorsTitle" data-v2-i18n="runtime_errors">Runtime Errors</h3>
+                <button hidden type="button" class="secondary-button" data-clear-history="errors" data-v2-i18n="clear_errors_history">Clear errors</button>
+              </div>
               <div id="runtimeErrorRows" class="diagnostic-list"></div>
               <div id="diagnosticsMessage" class="inline-message" role="status"></div>
             </section>
@@ -238,7 +242,7 @@
     <script src="/session-expiry.js?v=20260714-session-expiry-3"></script>
     <script src="/admin-system-health.js?v=20261221-job-errors"></script>
     <script src="/admin-records.js?v=20261018-content-status-1"></script>
-    <script src="/admin/admin.js?v=20261221-job-errors"></script>
+    <script src="/admin/admin.js?v=20261222-history"></script>
     <script src="/admin/admin-integrations.js?v=20261122-effective-integration-border-1"></script>
   </body>
 </html>
