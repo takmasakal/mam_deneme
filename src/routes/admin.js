@@ -129,6 +129,7 @@ function registerAdminRoutes(app, deps) {
     runSystemBackup,
     listBackupFiles,
     getRuntimeErrorLogs,
+    clearRuntimeErrorLogs,
     getActiveUsers,
     normalizePlayerUiMode,
     normalizeNewAssetDefaultVisibility,
@@ -2996,6 +2997,8 @@ app.patch('/api/admin/settings', async (req, res) => {
         ? String(req.body.oidcAudience || '').trim()
         : current.oidcAudience
     };
+    if ((next.mediaJobRetentionDays !== current.mediaJobRetentionDays || next.auditRetentionDays !== current.auditRetentionDays)
+        && !await requireSuperAdminRequest(req, res)) return;
     const saved = await saveAdminSettings(next);
     cleanupAuditEvents?.(saved.auditRetentionDays).catch(() => {});
     cleanupMediaProcessingJobs?.(saved.mediaJobRetentionDays).catch(() => {});
@@ -3804,10 +3807,35 @@ app.post('/api/admin/api-token/rotate', async (_req, res) => {
   }
 });
 
+// Keep source records for audit, playback and recovery until normal retention expires.
+const jobsCutoff = "COALESCE((SELECT updated_at FROM admin_settings WHERE key = 'history_jobs'), '-infinity'::timestamptz)";
+const errorsCutoff = "COALESCE((SELECT updated_at FROM admin_settings WHERE key = 'history_errors'), '-infinity'::timestamptz)";
+
+app.post('/api/admin/history/:scope/clear', async (req, res) => {
+  try {
+    if (!await requireSuperAdminRequest(req, res)) return;
+    const { scope } = req.params;
+    if (!['jobs', 'errors'].includes(scope)) return res.status(400).json({ error: 'Invalid history scope' });
+    await pool.query(
+      `INSERT INTO admin_settings (key, updated_at) VALUES ($1, NOW())
+       ON CONFLICT (key) DO UPDATE SET updated_at = GREATEST(admin_settings.updated_at, EXCLUDED.updated_at)`,
+      ['history_' + scope]
+    );
+    if (scope === 'errors') clearRuntimeErrorLogs();
+    systemHealthCache.value = null;
+    systemHealthCache.expiresAt = 0;
+    await recordAuditEvent(req, { action: 'admin.history.clear', details: { scope } });
+    return res.json({ ok: true });
+  } catch (_error) {
+    return res.status(500).json({ error: 'Failed to clear history' });
+  }
+});
+
 app.get('/api/admin/runtime-diagnostics', async (req, res) => {
   try {
     const limit = Math.max(1, Math.min(300, Number(req.query.limit) || 100));
-    const days = Math.max(1, Math.min(30, Math.trunc(Number(req.query.mediaJobDays)) || 5));
+    const settings = req.query.mediaJobDays ? await getAdminSettings() : null;
+    const days = Math.max(1, Math.min(30, settings?.mediaJobRetentionDays || 30, Math.trunc(Number(req.query.mediaJobDays)) || 5));
     const failedJobs = req.query.mediaJobDays ? (await pool.query(
       `SELECT j.job_type AS "jobType", j.updated_at AS "createdAt",
               COALESCE(NULLIF(a.title, ''), j.asset_id, j.job_id) AS "assetTitle",
@@ -3816,6 +3844,7 @@ app.get('/api/admin/runtime-diagnostics', async (req, res) => {
          LEFT JOIN assets a ON a.id = j.asset_id
         WHERE j.status = 'failed'
           AND j.job_type IN ('subtitle', 'video_ocr', 'photo_ocr', 'metadata_enrichment', 'proxy')
+          AND j.updated_at > GREATEST(${jobsCutoff}, ${errorsCutoff})
           AND j.updated_at >= NOW() - ($1::int * INTERVAL '1 day')
         ORDER BY j.updated_at DESC, j.job_id DESC
         LIMIT $2`, [days, limit]
@@ -3897,7 +3926,8 @@ app.get('/api/admin/system-health', async (req, res) => {
   try {
     const forceRefresh = String(req.query?.refresh || '').trim() === '1';
     const nowMs = Date.now();
-    if (!forceRefresh && systemHealthCache.value && systemHealthCache.expiresAt > nowMs) {
+    const requestedMediaJobDays = Math.max(1, Math.min(30, Number(req.query?.mediaJobDays) || 5));
+    if (!forceRefresh && systemHealthCache.value?.mediaJobWindowDays === requestedMediaJobDays && systemHealthCache.expiresAt > nowMs) {
       return res.json({
         ...systemHealthCache.value,
         cached: true,
@@ -3965,8 +3995,7 @@ app.get('/api/admin/system-health', async (req, res) => {
       };
     };
     const settings = await getAdminSettings().catch(() => ({ mediaJobRetentionDays: 30 }));
-    const mediaJobRetentionDays = Math.max(30, normalizeMediaJobRetentionDays(settings.mediaJobRetentionDays));
-    const requestedMediaJobDays = Math.max(1, Math.min(30, Number(req.query?.mediaJobDays) || 5));
+    const mediaJobRetentionDays = normalizeMediaJobRetentionDays(settings.mediaJobRetentionDays);
     const mediaJobWindowDays = Math.min(mediaJobRetentionDays, requestedMediaJobDays);
     cleanupMediaProcessingJobs?.(mediaJobRetentionDays).catch(() => {});
 
@@ -4016,6 +4045,8 @@ app.get('/api/admin/system-health', async (req, res) => {
         SELECT job_type, status, COUNT(*)::int AS count
         FROM media_processing_jobs
         WHERE job_type IN ('subtitle', 'video_ocr', 'photo_ocr', 'metadata_enrichment', 'proxy')
+          AND (status IN ('queued', 'running', 'cancelling') OR updated_at > ${jobsCutoff})
+          AND (status <> 'failed' OR updated_at > ${errorsCutoff})
           AND updated_at >= NOW() - ($1::int * INTERVAL '1 day')
         GROUP BY job_type, status
       `,
@@ -4075,6 +4106,7 @@ app.get('/api/admin/system-health', async (req, res) => {
         LEFT JOIN assets a ON a.id = mpj.asset_id
         WHERE mpj.job_type IN ('subtitle', 'video_ocr', 'photo_ocr', 'metadata_enrichment', 'proxy')
           AND mpj.updated_at >= NOW() - ($1::int * INTERVAL '1 day')
+          AND (mpj.status IN ('queued', 'running', 'cancelling') OR mpj.updated_at > ${jobsCutoff})
         ORDER BY mpj.updated_at DESC
         LIMIT 1000
       `,
@@ -4098,6 +4130,9 @@ app.get('/api/admin/system-health', async (req, res) => {
               ELSE id
             END, created_at DESC
         ) latest_events
+        WHERE created_at > ${jobsCutoff}
+           OR (action IN ('asset.upload.processing', 'asset.file_replace.processing')
+               AND COALESCE(details->>'status', 'running') IN ('running', 'queued', 'cancelling'))
         ORDER BY created_at DESC
         LIMIT 1000
       `,

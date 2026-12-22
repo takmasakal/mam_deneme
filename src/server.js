@@ -603,6 +603,16 @@ const systemHealthCache = { expiresAt: 0, value: null };
 const runtimeErrorLogs = [];
 const activeUserSessions = new Map();
 const MAX_RUNTIME_ERROR_LOGS = 300;
+const RUNTIME_ERROR_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+function pruneRuntimeErrors() {
+  const cutoff = Date.now() - RUNTIME_ERROR_TTL_MS;
+  while (runtimeErrorLogs.length && Date.parse(runtimeErrorLogs.at(-1).createdAt) <= cutoff) {
+    runtimeErrorLogs.pop();
+  }
+}
+
+setInterval(pruneRuntimeErrors, 60 * 60 * 1000).unref();
 const ACTIVE_USER_TTL_MS = Math.max(60, Number(process.env.ACTIVE_USER_TTL_SECONDS) || 900) * 1000;
 const ACTIVE_USER_TRACK_PATH_PREFIXES = ['/api/', '/admin'];
 const ACTIVE_USER_SKIP_PATH_PREFIXES = [
@@ -630,6 +640,7 @@ function addRuntimeErrorLog(entry = {}) {
 }
 
 function getRuntimeErrorLogs(limit = 100) {
+  pruneRuntimeErrors();
   return runtimeErrorLogs.slice(0, Math.max(1, Math.min(300, Number(limit) || 100)));
 }
 
@@ -5799,6 +5810,7 @@ async function cleanupMediaProcessingJobs(retentionDays = DEFAULT_ADMIN_SETTINGS
       `
         DELETE FROM media_processing_jobs
         WHERE updated_at < NOW() - ($1::int * INTERVAL '1 day')
+          AND status IN ('completed', 'failed', 'cancelled', 'interrupted')
       `,
       [days]
     );
@@ -7233,6 +7245,7 @@ registerAdminRoutes(app, {
   runSystemBackup,
   listBackupFiles,
   getRuntimeErrorLogs,
+  clearRuntimeErrorLogs: () => { runtimeErrorLogs.length = 0; },
   getActiveUsers,
   recordAuditEvent,
   normalizePlayerUiMode,
