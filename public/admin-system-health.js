@@ -24,6 +24,7 @@
       overviewOpenErrors,
       overviewOpenErrorsSub
     } = elements;
+    const jobsPanel = systemJobStatus?.closest?.('.jobs-panel');
     let lastPayload = null;
     let pendingRequest = null;
     const mediaJobFilters = {
@@ -186,7 +187,7 @@
       return `
         <div class="media-job-filters">
           <select data-media-job-filter="days" aria-label="${escapeHtml(t('health_job_filter_period'))}">
-            ${[1, 5, 10, 20, 30].map((days) => renderFilterOption(String(days), t('health_recent_jobs_window').replace('{days}', String(days)), String(mediaJobFilters.days))).join('')}
+            ${[1, 5, 10, 20, 30].map((days) => renderFilterOption(String(days), days === 1 ? t('health_recent_jobs_window_one') : t('health_recent_jobs_window').replace('{days}', String(days)), String(mediaJobFilters.days))).join('')}
           </select>
         </div>
       `;
@@ -359,20 +360,18 @@
       ].filter(Boolean).join('');
       if (systemJobStatus) {
         const filteredMediaJobs = filterMediaJobs(mediaJobs);
-        systemJobStatus.innerHTML = `
-          <div class="system-job-status-head">
-            <div class="system-job-status-title">
-              <h3>${escapeHtml(t('health_recent_jobs'))}</h3>
-              <button type="button" class="mediaJobsRefreshBtn" title="${escapeHtml(t('health_job_refresh'))}" aria-label="${escapeHtml(t('health_job_refresh'))}">&#8635;</button>
-            </div>
-            ${renderMediaJobFilters()}
-          </div>
-          ${renderMediaJobsTable(filteredMediaJobs)}
-        `;
+        const filterHost = jobsPanel?.querySelector?.('#mediaJobFilters');
+        const refreshButton = jobsPanel?.querySelector?.('.mediaJobsRefreshBtn');
+        if (refreshButton) {
+          refreshButton.title = t('health_job_refresh');
+          refreshButton.setAttribute('aria-label', t('health_job_refresh'));
+        }
+        if (filterHost) filterHost.innerHTML = renderMediaJobFilters();
+        systemJobStatus.innerHTML = renderMediaJobsTable(filteredMediaJobs);
       }
     }
 
-    systemJobStatus?.addEventListener?.('change', async (event) => {
+    jobsPanel?.addEventListener?.('change', async (event) => {
       const select = event.target?.closest?.('[data-media-job-filter]');
       if (!select) return;
       const key = String(select.dataset.mediaJobFilter || '');
@@ -386,16 +385,16 @@
       renderSystemHealth(lastPayload?.systemHealth || {});
     });
 
-    systemJobStatus?.addEventListener?.('toggle', (event) => {
+    jobsPanel?.addEventListener?.('toggle', (event) => {
       const details = event.target?.closest?.('details.media-job-filter-menu');
       if (!details?.open) return;
-      systemJobStatus.querySelectorAll?.('details.media-job-filter-menu[open]').forEach((item) => {
+      jobsPanel.querySelectorAll?.('details.media-job-filter-menu[open]').forEach((item) => {
         if (item !== details) item.removeAttribute('open');
       });
       positionMediaJobFilterMenu(details);
     }, true);
 
-    systemJobStatus?.addEventListener?.('click', async (event) => {
+    jobsPanel?.addEventListener?.('click', async (event) => {
       const filterOption = event.target?.closest?.('.mediaJobFilterOption');
       if (filterOption) {
         const key = String(filterOption.dataset.filterKey || '');

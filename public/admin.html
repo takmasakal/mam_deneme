@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Belgelik Admin — System Health</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="stylesheet" href="/admin/admin.css?v=20261222-diagnostics" />
+    <link rel="stylesheet" href="/admin/admin.css?v=20261222-job-controls-1" />
   </head>
   <body class="admin-page admin-access-pending">
     <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -83,7 +83,11 @@
           <section class="v2-panel jobs-panel" aria-labelledby="jobsTitle" data-v2-view="health">
             <div class="panel-heading jobs-heading">
               <div><h2 id="jobsTitle" data-v2-i18n="recent_processing_jobs">Recent Processing Jobs</h2><p data-v2-i18n="recent_processing_jobs_subtitle">Latest asset processing jobs across the system</p></div>
-              <button hidden type="button" class="secondary-button" data-clear-history="jobs" data-v2-i18n="clear_jobs_history">Clear job history</button>
+              <div class="jobs-heading-actions">
+                <button type="button" class="mediaJobsRefreshBtn" aria-label="Refresh jobs">&#8635;</button>
+                <div id="mediaJobFilters"></div>
+                <button hidden type="button" class="secondary-button" data-clear-history="jobs" data-v2-i18n="clear_jobs_history">Clear job history</button>
+              </div>
             </div>
             <div id="systemJobStatus" class="system-job-status"></div>
           </section>
@@ -223,9 +227,9 @@
     </div>
 
     <script src="/session-expiry.js?v=20260714-session-expiry-3"></script>
-    <script src="/admin-system-health.js?v=20261221-job-errors"></script>
+    <script src="/admin-system-health.js?v=20261222-job-controls-1"></script>
     <script src="/admin-records.js?v=20261018-content-status-1"></script>
-    <script src="/admin/admin.js?v=20261222-history"></script>
+    <script src="/admin/admin.js?v=20261222-job-controls-1"></script>
     <script src="/admin/admin-integrations.js?v=20261123-integration-panel-1"></script>
   </body>
 </html>
