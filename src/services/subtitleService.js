@@ -167,9 +167,13 @@ function createSubtitleService(deps = {}) {
   }
 
   function normalizeSubtitleSearchText(value) {
-    return normalizeComparableOcr(value)
-      .replace(/\s+/g, ' ')
-      .trim();
+    // Fold French accents and German spelling variants without losing Turkish letters.
+    const text = String(value || '').normalize('NFC').toLowerCase()
+      .replace(/[ßẞ]/g, 'ss').replace(/œ/g, 'oe').replace(/æ/g, 'ae')
+      .replace(/[àâä]/g, 'a').replace(/[éèêë]/g, 'e')
+      .replace(/[îï]/g, 'i').replace(/ô/g, 'o').replace(/[ùû]/g, 'u')
+      .replace(/[ÿý]/g, 'y').replace(/\u0307/g, '');
+    return normalizeComparableOcr(text);
   }
 
   function parseSubtitleTextSearchQuery(value) {
