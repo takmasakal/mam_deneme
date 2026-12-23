@@ -5,6 +5,7 @@ function subtitleLanguageKey(value) {
   if (primary === 'tr' || primary === 'tur') return 'tr';
   if (primary === 'en' || primary === 'eng') return 'en';
   if (primary === 'de' || primary === 'deu' || primary === 'ger') return 'de';
+  if (primary === 'fr' || primary === 'fra' || primary === 'fre') return 'fr';
   return primary.replace(/[^a-z0-9]/g, '').slice(0, 12);
 }
 

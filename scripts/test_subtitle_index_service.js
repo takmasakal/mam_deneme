@@ -4,6 +4,10 @@ const os = require('os');
 const path = require('path');
 
 const { createSubtitleIndexService } = require('../src/services/subtitleIndexService');
+const { resolveSubtitleActiveByLang } = require('../src/services/subtitleSelectionService');
+const { normalizeComparableOcr } = require('../src/services/ocrService');
+const { normalizeSubtitleSearchText: normalizeText, parseSubtitleCues: parseVtt } =
+  require('../src/services/subtitleService').createSubtitleService({ normalizeComparableOcr });
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'mam-subtitle-index-'));
 const uploadsDir = path.join(tmpRoot, 'uploads');
@@ -44,9 +48,15 @@ fs.writeFileSync(subtitlePathEnOld, [
 const cues = [];
 const tracks = [];
 let cueInsertQueries = 0;
+let assetRow;
+let upgrades = 0;
 const pool = {
+  async connect() { return this; },
+  release() {},
   async query(sql, params = []) {
     const compactSql = String(sql || '').replace(/\s+/g, ' ').trim();
+    if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(compactSql) || compactSql.startsWith('SELECT pg_advisory')) return {};
+    if (compactSql.startsWith('SELECT id, dc_metadata')) return { rows: [assetRow] };
     if (compactSql.startsWith('DELETE FROM subtitle_tracks')) {
       const removedTrackIds = tracks.filter((row) => row.asset_id === params[0]).map((row) => row.id);
       for (let idx = tracks.length - 1; idx >= 0; idx -= 1) {
@@ -58,7 +68,7 @@ const pool = {
       return { rowCount: 0, rows: [] };
     }
     if (compactSql.startsWith('INSERT INTO subtitle_tracks')) {
-      tracks.push({ id: params[0], asset_id: params[1], subtitle_url: params[2], lang: params[3] });
+      tracks.push({ id: params[0], asset_id: params[1], subtitle_url: params[2], lang: params[3], version: 2 });
       return { rowCount: 1, rows: [] };
     }
     if (compactSql.startsWith('INSERT INTO asset_subtitle_cues')) {
@@ -83,9 +93,22 @@ const pool = {
       });
       return { rowCount: seqValues.length, rows: [] };
     }
-    if (compactSql.startsWith('SELECT COUNT(*)::int AS count FROM asset_subtitle_cues')) {
-      const count = cues.filter((row) => row.subtitle_track_id === params[0]).length;
-      return { rowCount: 1, rows: [{ count }] };
+    if (compactSql.startsWith('SELECT COUNT(*)::int AS count')) {
+      const rows = cues.filter(c => c.subtitle_track_id === params[0]);
+      return { rows: [{ count: rows.length, version: tracks.find(t => t.id === params[0])?.version }] };
+    }
+    if (compactSql.startsWith('SELECT seq, cue_text')) {
+      return { rows: cues.filter(c => c.subtitle_track_id === params[0]) };
+    }
+    if (compactSql.startsWith('WITH upgraded AS')) {
+      tracks.find(t => t.id === params[0]).version = 2;
+      upgrades++;
+      params[1].forEach((seq, i) => {
+        const cue = cues.find(c => c.subtitle_track_id === params[0] && c.seq === seq);
+        assert.strictEqual(cue.cue_text, params[2][i]);
+        cue.norm_text = params[3][i];
+      });
+      return {};
     }
     if (compactSql.includes('WITH matched AS')) {
       const [assetIds, activeTrackIds, pattern, limit] = params;
@@ -114,14 +137,6 @@ const pool = {
   }
 };
 
-function normalizeText(value) {
-  return String(value || '')
-    .trim()
-    .toLocaleLowerCase('tr-TR')
-    .normalize('NFKD')
-    .replace(/[\u0300-\u036f]/g, '');
-}
-
 function parseSubtitleTextSearchQuery(value) {
   const raw = normalizeText(value);
   return {
@@ -143,30 +158,6 @@ function buildSubtitleCueSearchWhereSql({ normColumn, startIndex, parsedQuery })
     params: [`%${parsedQuery.raw}%`],
     nextIndex: startIndex + 1
   };
-}
-
-function parseTimestamp(raw) {
-  const match = String(raw || '').match(/^(\d{2}):(\d{2}):(\d{2})\.(\d{3})$/);
-  if (!match) return null;
-  return (Number(match[1]) * 3600) + (Number(match[2]) * 60) + Number(match[3]) + (Number(match[4]) / 1000);
-}
-
-function parseSubtitleCues(content) {
-  const lines = String(content || '').split(/\r?\n/);
-  const out = [];
-  for (let idx = 0; idx < lines.length; idx += 1) {
-    const line = String(lines[idx] || '');
-    if (!line.includes('-->')) continue;
-    const match = line.match(/^([^ ]+)\s+-->\s+([^ ]+)/);
-    if (!match) continue;
-    const startSec = parseTimestamp(match[1]);
-    const endSec = parseTimestamp(match[2]);
-    const cueText = String(lines[idx + 1] || '').trim();
-    if (Number.isFinite(startSec) && Number.isFinite(endSec) && cueText) {
-      out.push({ startSec, endSec, cueText });
-    }
-  }
-  return out;
 }
 
 function formatTimecode(seconds) {
@@ -196,20 +187,14 @@ function levenshteinDistance(left, right) {
 const service = createSubtitleIndexService({
   pool,
   publicUploadUrlToAbsolutePath: (url) => path.join(uploadsDir, String(url || '').replace(/^\/uploads\//, '')),
-  parseSubtitleCues,
+  parseSubtitleCues: parseVtt,
   normalizeSubtitleSearchText: normalizeText,
   parseSubtitleTextSearchQuery,
   buildSubtitleCueSearchWhereSql,
   subtitleCueMatchesParsedQuery: (cueText, parsedQuery) => normalizeText(cueText).includes(parsedQuery.raw),
   formatTimecode,
   normalizeSubtitleLang: (value) => String(value || 'und').trim().toLowerCase(),
-  resolveSubtitleActiveByLang: (dc, items) => {
-    const stored = dc?.subtitleActiveByLang && typeof dc.subtitleActiveByLang === 'object'
-      ? dc.subtitleActiveByLang
-      : {};
-    if (Object.keys(stored).length) return stored;
-    return Object.fromEntries((Array.isArray(items) ? items : []).map((item) => [item.subtitleLang, item.subtitleUrl]));
-  },
+  resolveSubtitleActiveByLang,
   levenshteinDistance
 });
 
@@ -231,6 +216,7 @@ const service = createSubtitleIndexService({
     }
   };
 
+  assetRow = row;
   const indexedCount = await service.syncSubtitleCueIndexForAssetRow(row);
   assert.strictEqual(indexedCount, 3, 'Subtitle cue index should include cues from every subtitle file');
   assert.strictEqual(cues.length, 3, 'Pool should receive inserted cues for active and inactive subtitles');
@@ -259,6 +245,30 @@ const service = createSubtitleIndexService({
   const inactiveMatches = inactiveBatch.byAssetId.get(row.id) || [];
   assert.strictEqual(inactiveMatches.length, 0, 'Inactive subtitles for a language should not be searched');
 
+  const languages = [
+    ['de_DE', 'ger', 'Straße für Bären', 'strasse'],
+    ['fra', 'fre', 'École et cœur', 'ecole']
+  ];
+  for (const [lang, alias, text] of languages) {
+    const subtitleUrl = subtitleUrlTr.replace('sample-tr', lang);
+    fs.writeFileSync(path.join(subtitleDir, lang + '.vtt'), 'WEBVTT\n\n00:00:08.000 --> 00:00:09.000\n' + text + '\n');
+    row.dc_metadata.subtitleItems.push({ subtitleUrl, subtitleLang: lang }, { subtitleUrl: subtitleUrl + '.old', subtitleLang: alias });
+    row.dc_metadata.subtitleActiveByLang[alias] = subtitleUrl;
+  }
+  await service.ensureSubtitleCueIndexForAssetRow(row);
+  assert.strictEqual(tracks.length, 4);
+  for (const [lang, , text, query] of languages) {
+    const cue = cues.find(c => c.subtitle_url.endsWith('/' + lang + '.vtt'));
+    tracks.find(t => t.id === cue.subtitle_track_id).version = 1;
+    cue.norm_text = normalizeComparableOcr(text);
+    for (const term of [query, text, text.normalize('NFD')]) {
+      const result = await service.searchSubtitleMatchesForAssetRows([row], term, 8);
+      assert.strictEqual(result.byAssetId.get(row.id)[0].subtitleUrl, cue.subtitle_url);
+      assert.strictEqual(result.fuzzyUsed, false);
+      assert.strictEqual((await service.searchSubtitleMatchesForAssetRow(row, term)).matches[0].startSec, 8);
+    }
+  }
+  assert.strictEqual(upgrades, 2);
   fs.rmSync(tmpRoot, { recursive: true, force: true });
   console.log('subtitleIndexService OK');
 })().catch((error) => {

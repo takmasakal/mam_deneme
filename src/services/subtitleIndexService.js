@@ -115,7 +115,7 @@ function createSubtitleIndexService(deps = {}) {
       seen.add(subtitleUrl);
       items.push({
         subtitleUrl,
-        subtitleLang: normalizeSubtitleLang(input.subtitleLang || input.lang || dc.subtitleLang || ''),
+        subtitleLang: normalizeSubtitleLang(String(input.subtitleLang || input.lang || dc.subtitleLang || '').replaceAll('_', '-')),
         subtitleLabel: String(input.subtitleLabel || input.label || '').trim()
       });
     };
@@ -424,10 +424,11 @@ function createSubtitleIndexService(deps = {}) {
         const lang = normalizeSubtitleLang(item.subtitleLang);
         await client.query(
           `
-            INSERT INTO subtitle_tracks (id, asset_id, subtitle_url, lang, source_engine, created_at, updated_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $6)
+            INSERT INTO subtitle_tracks (id, asset_id, subtitle_url, lang, source_engine, created_at, updated_at, search_version)
+            VALUES ($1, $2, $3, $4, $5, $6, $6, 2)
             ON CONFLICT (asset_id, subtitle_url) DO UPDATE
             SET lang = EXCLUDED.lang,
+                search_version = EXCLUDED.search_version,
                 source_engine = EXCLUDED.source_engine,
                 updated_at = EXCLUDED.updated_at
           `,
@@ -482,12 +483,33 @@ function createSubtitleIndexService(deps = {}) {
     if (!subtitleItems.length) return 0;
     let totalCount = 0;
     for (const item of subtitleItems) {
+      const trackId = subtitleTrackId(assetId, item.subtitleUrl);
       const existing = await pool.query(
-        'SELECT COUNT(*)::int AS count FROM asset_subtitle_cues WHERE subtitle_track_id = $1',
-        [subtitleTrackId(assetId, item.subtitleUrl)]
+        `SELECT COUNT(*)::int AS count,
+                (SELECT search_version FROM subtitle_tracks WHERE id = $1) AS version
+         FROM asset_subtitle_cues WHERE subtitle_track_id = $1`,
+        [trackId]
       );
       const count = Number(existing.rows?.[0]?.count || 0);
       if (count <= 0) return syncSubtitleCueIndexForAssetRow(row);
+      // Upgrade stored cues without rereading media or changing subtitle timing.
+      if (Number(existing.rows[0].version) < 2) {
+        const { rows } = await pool.query(
+          'SELECT seq, cue_text, norm_text FROM asset_subtitle_cues WHERE subtitle_track_id = $1',
+          [trackId]
+        );
+        const changed = rows.map(c => ({ ...c, norm: normalizeSubtitleSearchText(c.cue_text) }))
+          .filter(c => c.norm !== c.norm_text);
+        await pool.query(
+          `WITH upgraded AS (
+             UPDATE subtitle_tracks SET search_version = 2 WHERE id = $1 AND search_version < 2 RETURNING id
+           )
+           UPDATE asset_subtitle_cues c SET norm_text = v.norm
+           FROM upgraded, UNNEST($2::int[], $3::text[], $4::text[]) AS v(seq, original, norm)
+           WHERE c.subtitle_track_id = upgraded.id AND c.seq = v.seq AND c.cue_text = v.original`,
+          [trackId, changed.map(c => c.seq), changed.map(c => c.cue_text), changed.map(c => c.norm)]
+        );
+      }
       totalCount += count;
     }
     if (totalCount > 0) return totalCount;

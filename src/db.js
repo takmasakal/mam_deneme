@@ -302,6 +302,9 @@ async function initDb() {
       PRIMARY KEY (asset_id, seq)
     );
 
+    ALTER TABLE subtitle_tracks
+    ADD COLUMN IF NOT EXISTS search_version SMALLINT NOT NULL DEFAULT 1;
+
     ALTER TABLE asset_subtitle_cues
     ADD COLUMN IF NOT EXISTS confidence DOUBLE PRECISION NOT NULL DEFAULT 1;
 
