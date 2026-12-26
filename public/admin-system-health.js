@@ -406,11 +406,15 @@
       }
       const refreshButton = event.target?.closest?.('.mediaJobsRefreshBtn');
       if (refreshButton) {
+        if (refreshButton.disabled) return;
         refreshButton.disabled = true;
-        clear();
-        await refresh({ force: true, forceServer: true }).catch((error) => {
+        try {
+          await refresh({ force: true, forceServer: true });
+        } catch (error) {
           global.alert?.(`${t('health_job_refresh_failed')}: ${String(error?.message || 'Request failed')}`);
-        });
+        } finally {
+          refreshButton.disabled = false;
+        }
         return;
       }
       const button = event.target?.closest?.('.mediaJobCancelBtn');
@@ -447,7 +451,7 @@
         render(lastPayload);
         return lastPayload;
       }
-      if (pendingRequest) return pendingRequest;
+      if (pendingRequest && !options.forceServer) return pendingRequest;
 
       const request = Promise.all([
         api('/api/admin/workflow-tracking'),
@@ -455,6 +459,7 @@
         api(`/api/admin/system-health?mediaJobDays=${encodeURIComponent(String(mediaJobFilters.days))}${options.forceServer ? '&refresh=1' : ''}`),
         loadDiagnostics().catch(() => null)
       ]).then(([tracking, health, systemHealth, diagnostics]) => {
+        if (pendingRequest !== request) return lastPayload;
         lastPayload = { tracking, health, systemHealth, diagnostics };
         render(lastPayload);
         return lastPayload;

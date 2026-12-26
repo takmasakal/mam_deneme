@@ -49,6 +49,8 @@ const cues = [];
 const tracks = [];
 let cueInsertQueries = 0;
 let assetRow;
+let videoVersion = 'v1';
+let extractions = 0;
 let upgrades = 0;
 const pool = {
   async connect() { return this; },
@@ -57,10 +59,20 @@ const pool = {
     const compactSql = String(sql || '').replace(/\s+/g, ' ').trim();
     if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(compactSql) || compactSql.startsWith('SELECT pg_advisory')) return {};
     if (compactSql.startsWith('SELECT id, dc_metadata')) return { rows: [assetRow] };
+    if (compactSql.startsWith('SELECT v.version_id,')) {
+      return { rows: [{ version_id: videoVersion, snapshot_source_path: subtitlePathTr }] };
+    }
+    if (compactSql.startsWith('SELECT id FROM subtitle_tracks')) {
+      return { rows: tracks.filter(t => params[0].includes(t.id)) };
+    }
+    if (compactSql.startsWith('SELECT COALESCE(MAX(seq)')) {
+      return { rows: [{ seq: Math.max(0, ...cues.filter(c => c.asset_id === params[0]).map(c => c.seq)) + 1 }] };
+    }
     if (compactSql.startsWith('DELETE FROM subtitle_tracks')) {
-      const removedTrackIds = tracks.filter((row) => row.asset_id === params[0]).map((row) => row.id);
+      const removedTrackIds = tracks.filter((row) => row.asset_id === params[0]
+        && (!params[1] || row.subtitle_url === params[1])).map((row) => row.id);
       for (let idx = tracks.length - 1; idx >= 0; idx -= 1) {
-        if (tracks[idx].asset_id === params[0]) tracks.splice(idx, 1);
+        if (removedTrackIds.includes(tracks[idx].id)) tracks.splice(idx, 1);
       }
       for (let idx = cues.length - 1; idx >= 0; idx -= 1) {
         if (removedTrackIds.includes(cues[idx].subtitle_track_id)) cues.splice(idx, 1);
@@ -185,6 +197,14 @@ function levenshteinDistance(left, right) {
 }
 
 const service = createSubtitleIndexService({
+  embeddedSubtitleService: {
+    async extractToVtt({ inputPath, streamIndex }) {
+      assert.strictEqual(inputPath, subtitlePathTr);
+      assert.strictEqual(streamIndex, 3);
+      extractions++;
+      return Buffer.from('WEBVTT\n\n00:00:12.000 --> 00:00:14.000\nGrüße aus München\n');
+    }
+  },
   pool,
   publicUploadUrlToAbsolutePath: (url) => path.join(uploadsDir, String(url || '').replace(/^\/uploads\//, '')),
   parseSubtitleCues: parseVtt,
@@ -269,6 +289,35 @@ const service = createSubtitleIndexService({
     }
   }
   assert.strictEqual(upgrades, 2);
+
+  const embeddedUrl = '/api/assets/video/embedded-subtitle.vtt?versionId=v1&streamIndex=3';
+  const embedded = {
+    subtitleUrl: embeddedUrl, sourceType: 'embedded', sourceVersionId: 'v1',
+    sourcePlayable: true, sourceStreamIndex: 3, subtitleLang: 'deu',
+    sourceFingerprint: require('../src/services/mediaFingerprint').getTechnicalInfoFingerprint(subtitlePathTr)
+  };
+  const video = { id: 'video', dc_metadata: {
+    subtitleUrl: embeddedUrl,
+    embeddedSubtitleItems: [embedded, { ...embedded, sourcePlayable: false, sourceStreamIndex: 4 }]
+  } };
+  const [singleHit, batchHit] = await Promise.all([
+    service.searchSubtitleMatchesForAssetRow(video, 'Grüße'),
+    service.searchSubtitleMatchesForAssetRows([video], 'munchen')
+  ]);
+  assert.strictEqual(singleHit.matches[0].startSec, 12);
+  assert.strictEqual(batchHit.byAssetId.get(video.id)[0].subtitleUrl, embeddedUrl);
+  assert.strictEqual((await service.searchSubtitleMatchesForAssetRow(video, 'munchenn')).matches[0].subtitleUrl, embeddedUrl);
+  assert.strictEqual(extractions, 1);
+  row.dc_metadata.embeddedSubtitleItems = [embedded];
+  assert.strictEqual((await service.searchSubtitleMatchesForAssetRow(row, 'Grüße')).matches[0].subtitleUrl, embeddedUrl);
+  assert.strictEqual((await service.searchSubtitleMatchesForAssetRow(row, 'strasse')).matches[0].startSec, 8);
+  assert.strictEqual(extractions, 2);
+  videoVersion = 'v2';
+  assert.strictEqual((await service.searchSubtitleMatchesForAssetRows([video], 'munchen')).byAssetId.size, 0);
+  videoVersion = 'v1';
+  embedded.sourceFingerprint = 'stale';
+  assert.strictEqual((await service.searchSubtitleMatchesForAssetRow(video, 'Grüße')).matches.length, 0);
+  assert.strictEqual(extractions, 2);
   fs.rmSync(tmpRoot, { recursive: true, force: true });
   console.log('subtitleIndexService OK');
 })().catch((error) => {
