@@ -1,9 +1,11 @@
 const fs = require('fs');
 const crypto = require('crypto');
+const { getTechnicalInfoFingerprint } = require('./mediaFingerprint');
 
 function createSubtitleIndexService(deps = {}) {
   const {
     pool,
+    embeddedSubtitleService,
     publicUploadUrlToAbsolutePath,
     parseSubtitleCues,
     normalizeSubtitleSearchText,
@@ -111,7 +113,8 @@ function createSubtitleIndexService(deps = {}) {
     const seen = new Set();
     const addItem = (input = {}) => {
       const subtitleUrl = String(input.subtitleUrl || input.url || '').trim();
-      if (!subtitleUrl || seen.has(subtitleUrl)) return;
+      if (!subtitleUrl || seen.has(subtitleUrl) || input.sourceType === 'embedded'
+          || subtitleUrl.includes('/embedded-subtitle.vtt?')) return;
       seen.add(subtitleUrl);
       items.push({
         subtitleUrl,
@@ -163,6 +166,83 @@ function createSubtitleIndexService(deps = {}) {
       .filter((item) => Array.isArray(item.cues) && item.cues.length);
   }
 
+  const pendingExtractions = new Map();
+
+  async function indexEmbeddedTrack(assetId, item, inputPath) {
+    const contents = await embeddedSubtitleService.extractToVtt({
+      assetId, inputPath, streamIndex: item.sourceStreamIndex
+    });
+    const cues = parseSubtitleCues(contents.toString('utf8'));
+    if (getTechnicalInfoFingerprint(inputPath) !== item.sourceFingerprint) return;
+    // Do not hold a connection or the index lock during media extraction.
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`subtitle-index:${assetId}`]);
+      await client.query('DELETE FROM subtitle_tracks WHERE asset_id = $1 AND subtitle_url = $2', [assetId, item.subtitleUrl]);
+      const next = await client.query('SELECT COALESCE(MAX(seq), 0) + 1 AS seq FROM asset_subtitle_cues WHERE asset_id = $1', [assetId]);
+      await insertTrack(client, assetId, item, cues, next.rows[0].seq, new Date().toISOString());
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async function embeddedTracksForSearch(row) {
+    const items = row.dc_metadata?.embeddedSubtitleItems;
+    if (!embeddedSubtitleService || !Array.isArray(items) || !items.length) return [];
+    const assetId = row.id;
+    const { rows } = await pool.query(
+      `SELECT v.version_id, v.snapshot_source_path, v.snapshot_media_url
+       FROM asset_versions v JOIN assets a ON a.id = v.asset_id
+       WHERE v.asset_id = $1 AND (NULLIF(a.default_version_id, '') IS NULL OR v.version_id = a.default_version_id)
+         AND COALESCE(v.action_type, '') NOT IN ('attachment', 'office_original', 'pdf_original')
+       ORDER BY v.created_at, CASE WHEN v.label = 'v1' THEN 0 ELSE 1 END, v.version_id LIMIT 1`,
+      [assetId]
+    );
+    const version = rows[0];
+    if (!version) return [];
+    const inputPath = String(version.snapshot_source_path || '').trim()
+      || publicUploadUrlToAbsolutePath(version.snapshot_media_url || '');
+    const fingerprint = getTechnicalInfoFingerprint(inputPath);
+    if (!fingerprint) return [];
+    const tracks = [];
+    for (const item of items) {
+      if (item?.sourcePlayable !== true || item.sourceVersionId !== version.version_id ||
+          item.sourceFingerprint !== fingerprint || !Number.isInteger(item.sourceStreamIndex) ||
+          item.sourceStreamIndex < 0 || !item.subtitleUrl) continue;
+      const trackId = subtitleTrackId(assetId, item.subtitleUrl + '\u001f' + fingerprint);
+      tracks.push({ ...item, trackId });
+    }
+    if (!tracks.length) return [];
+    const cached = await pool.query('SELECT id FROM subtitle_tracks WHERE id = ANY($1::text[])', [tracks.map(t => t.trackId)]);
+    const ids = new Set(cached.rows.map(t => t.id));
+    for (const track of tracks) {
+      const id = track.trackId;
+      if (ids.has(id)) continue;
+      if (!pendingExtractions.has(id)) {
+        pendingExtractions.set(id, indexEmbeddedTrack(assetId, track, inputPath)
+          .finally(() => pendingExtractions.delete(id)));
+      }
+      try {
+        await pendingExtractions.get(id);
+      } catch (error) {
+        console.warn('Embedded subtitle indexing failed', { assetId, streamIndex: track.sourceStreamIndex, message: error.message });
+      }
+    }
+    return tracks;
+  }
+
+  async function searchTracks(row) {
+    const files = getSubtitleItemsForAssetRow(row);
+    if (files.length) await ensureSubtitleCueIndexForAssetRow(row);
+    return [...files.map(item => ({ ...item, trackId: subtitleTrackId(row.id, item.subtitleUrl) })),
+      ...await embeddedTracksForSearch(row)];
+  }
+
   async function searchSubtitleMatchesForAssetRow(row, query, limit = 20) {
     const assetId = String(row?.id || '').trim();
     const parsedQuery = parseSubtitleTextSearchQuery(query);
@@ -171,14 +251,13 @@ function createSubtitleIndexService(deps = {}) {
       return { subtitleUrl: '', matches: [], didYouMean: '', fuzzyUsed: false, highlightQuery: String(query || '').trim() };
     }
 
-    const subtitleItems = getSubtitleItemsForAssetRow(row);
+    const subtitleItems = await searchTracks(row);
     const subtitleUrls = subtitleItems.map((item) => item.subtitleUrl).filter(Boolean);
-    const subtitleTrackIds = subtitleUrls.map((url) => subtitleTrackId(assetId, url));
+    const subtitleTrackIds = subtitleItems.map(item => item.trackId);
     if (!subtitleUrls.length) {
       return { subtitleUrl: '', matches: [], didYouMean: '', fuzzyUsed: false, highlightQuery: String(query || '').trim() };
     }
 
-    await ensureSubtitleCueIndexForAssetRow(row);
     const subtitleWhere = buildSubtitleCueSearchWhereSql({
       normColumn: 'norm_text',
       startIndex: 3,
@@ -207,10 +286,12 @@ function createSubtitleIndexService(deps = {}) {
       };
     }
 
-    const subtitleCueGroups = loadAllSubtitleCuesForAssetRow(row);
-    const cues = subtitleCueGroups.flatMap((group) => (
-      group.cues.map((cue) => ({ ...cue, subtitleUrl: group.subtitleUrl }))
-    ));
+    const indexed = await pool.query(
+      `SELECT subtitle_url, seq, start_sec, end_sec, cue_text FROM asset_subtitle_cues
+       WHERE asset_id = $1 AND subtitle_track_id = ANY($2::text[]) ORDER BY start_sec`,
+      [assetId, subtitleTrackIds]
+    );
+    const cues = indexed.rows.map(cue => ({ ...cue, cueText: cue.cue_text }));
     if (!cues.length) {
       return {
         subtitleUrl: subtitleUrls[0] || '',
@@ -265,26 +346,20 @@ function createSubtitleIndexService(deps = {}) {
 
     const urlsByAssetId = new Map();
     const trackIdsByAssetId = new Map();
-    assetRows.forEach((row) => {
-      const assetId = String(row?.id || '').trim();
-      const subtitleUrls = getSubtitleItemsForAssetRow(row).map((item) => item.subtitleUrl).filter(Boolean);
-      if (assetId && subtitleUrls.length) {
-        urlsByAssetId.set(assetId, subtitleUrls);
-        trackIdsByAssetId.set(assetId, subtitleUrls.map((url) => subtitleTrackId(assetId, url)));
-      }
-    });
-    if (!urlsByAssetId.size) {
-      return { byAssetId, didYouMean: '', fuzzyUsed: false, highlightQuery: String(query || '').trim() };
-    }
-
     for (const row of assetRows) {
       const assetId = String(row?.id || '').trim();
-      if (!urlsByAssetId.has(assetId)) continue;
+      if (!assetId) continue;
       try {
-        await ensureSubtitleCueIndexForAssetRow(row);
+        const tracks = await searchTracks(row);
+        if (!tracks.length) continue;
+        urlsByAssetId.set(assetId, tracks.map(item => item.subtitleUrl));
+        trackIdsByAssetId.set(assetId, tracks.map(item => item.trackId));
       } catch (error) {
         console.warn(`Subtitle cue index sync skipped for asset ${assetId}: ${error?.message || error}`);
       }
+    }
+    if (!urlsByAssetId.size) {
+      return { byAssetId, didYouMean: '', fuzzyUsed: false, highlightQuery: String(query || '').trim() };
     }
 
     const assetIds = Array.from(urlsByAssetId.keys());
@@ -393,6 +468,52 @@ function createSubtitleIndexService(deps = {}) {
     };
   }
 
+  async function insertTrack(client, assetId, item, cues, seq, now) {
+    const engine = item.trackId ? 'embedded' : 'whisper';
+    const trackId = item.trackId || subtitleTrackId(assetId, item.subtitleUrl);
+    const lang = normalizeSubtitleLang(item.subtitleLang);
+    await client.query(
+      `
+        INSERT INTO subtitle_tracks (id, asset_id, subtitle_url, lang, source_engine, created_at, updated_at, search_version)
+        VALUES ($1, $2, $3, $4, $5, $6, $6, 2)
+        ON CONFLICT (asset_id, subtitle_url) DO UPDATE
+        SET lang = EXCLUDED.lang,
+            search_version = EXCLUDED.search_version,
+            source_engine = EXCLUDED.source_engine,
+            updated_at = EXCLUDED.updated_at
+      `,
+      [trackId, assetId, item.subtitleUrl, lang, engine, now]
+    );
+    if (!cues.length) return;
+    const seqValues = cues.map((_cue, idx) => seq + idx);
+    await client.query(
+      `
+        INSERT INTO asset_subtitle_cues (
+          asset_id, subtitle_track_id, subtitle_url, seq, start_sec, end_sec,
+          cue_text, norm_text, confidence, source_engine, lang, created_at
+        )
+        SELECT $1, $2, $3, cue.seq, cue.start_sec, cue.end_sec,
+               cue.cue_text, cue.norm_text, 1, $9, $10, $11
+        FROM UNNEST(
+          $4::int[], $5::float8[], $6::float8[], $7::text[], $8::text[]
+        ) AS cue(seq, start_sec, end_sec, cue_text, norm_text)
+      `,
+      [
+        assetId,
+        trackId,
+        item.subtitleUrl,
+        seqValues,
+        cues.map((cue) => cue.startSec),
+        cues.map((cue) => cue.endSec),
+        cues.map((cue) => cue.cueText),
+        cues.map((cue) => normalizeSubtitleSearchText(cue.cueText)),
+        engine,
+        lang,
+        now
+      ]
+    );
+  }
+
   async function syncSubtitleCueIndexForAssetRow(row) {
     const assetId = String(row?.id || '').trim();
     if (!assetId) return 0;
@@ -420,48 +541,7 @@ function createSubtitleIndexService(deps = {}) {
         if (!subtitlePath || !fs.existsSync(subtitlePath)) continue;
         const raw = fs.readFileSync(subtitlePath, 'utf8');
         const cues = parseSubtitleCues(raw);
-        const trackId = subtitleTrackId(assetId, item.subtitleUrl);
-        const lang = normalizeSubtitleLang(item.subtitleLang);
-        await client.query(
-          `
-            INSERT INTO subtitle_tracks (id, asset_id, subtitle_url, lang, source_engine, created_at, updated_at, search_version)
-            VALUES ($1, $2, $3, $4, $5, $6, $6, 2)
-            ON CONFLICT (asset_id, subtitle_url) DO UPDATE
-            SET lang = EXCLUDED.lang,
-                search_version = EXCLUDED.search_version,
-                source_engine = EXCLUDED.source_engine,
-                updated_at = EXCLUDED.updated_at
-          `,
-          [trackId, assetId, item.subtitleUrl, lang, 'whisper', now]
-        );
-        if (!cues.length) continue;
-        const seqValues = cues.map((_cue, idx) => seq + idx);
-        await client.query(
-          `
-            INSERT INTO asset_subtitle_cues (
-              asset_id, subtitle_track_id, subtitle_url, seq, start_sec, end_sec,
-              cue_text, norm_text, confidence, source_engine, lang, created_at
-            )
-            SELECT $1, $2, $3, cue.seq, cue.start_sec, cue.end_sec,
-                   cue.cue_text, cue.norm_text, 1, $9, $10, $11
-            FROM UNNEST(
-              $4::int[], $5::float8[], $6::float8[], $7::text[], $8::text[]
-            ) AS cue(seq, start_sec, end_sec, cue_text, norm_text)
-          `,
-          [
-            assetId,
-            trackId,
-            item.subtitleUrl,
-            seqValues,
-            cues.map((cue) => cue.startSec),
-            cues.map((cue) => cue.endSec),
-            cues.map((cue) => cue.cueText),
-            cues.map((cue) => normalizeSubtitleSearchText(cue.cueText)),
-            'whisper',
-            lang,
-            now
-          ]
-        );
+        await insertTrack(client, assetId, item, cues, seq, now);
         seq += cues.length;
         indexedCount += cues.length;
       }

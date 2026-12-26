@@ -55,17 +55,7 @@ function canEditAudioStreamLanguage(row, accessContext, assetAccessService) {
   );
 }
 
-function getTechnicalInfoFingerprint(filePath) {
-  const target = String(filePath || '').trim();
-  if (!target) return '';
-  try {
-    const stat = fs.statSync(target);
-    if (!stat.isFile()) return '';
-    return `${path.resolve(target)}\u001f${stat.size}\u001f${stat.mtimeMs}`;
-  } catch (_error) {
-    return '';
-  }
-}
+const { getTechnicalInfoFingerprint } = require('../services/mediaFingerprint');
 
 function registerAssetRoutes(app, deps) {
   const {

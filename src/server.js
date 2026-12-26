@@ -1176,6 +1176,7 @@ const {
 } = subtitleService;
 
 const subtitleIndexService = createSubtitleIndexService({
+  embeddedSubtitleService,
   pool,
   publicUploadUrlToAbsolutePath,
   parseSubtitleCues,

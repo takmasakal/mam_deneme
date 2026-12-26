@@ -16,6 +16,7 @@ function element() {
 }
 
 async function run() {
+  global.BroadcastChannel = undefined;
   const calls = [];
   let release;
   const gate = new Promise((resolve) => {
@@ -111,11 +112,17 @@ async function run() {
     overviewOpenErrors: element(),
     overviewOpenErrorsSub: element()
   };
+  const jobsPanel = element();
+  const refreshButton = { disabled: false, setAttribute() {} };
+  elements.systemJobStatus.closest = selector => selector === '.jobs-panel' ? jobsPanel : null;
+  jobsPanel.querySelector = selector => selector === '.mediaJobsRefreshBtn' ? refreshButton : null;
+  let failHealth = false;
   let diagnosticsRenders = 0;
   const module = createAdminSystemHealthModule({
     api: async (path) => {
       calls.push(path);
       await gate;
+      if (failHealth && path.startsWith('/api/admin/system-health')) throw new Error('offline');
       return responses[path];
     },
     t: (key) => key,
@@ -143,7 +150,7 @@ async function run() {
   assert(elements.systemJobStatus.innerHTML.includes('<summary aria-label="health_job_status">health_job_status</summary>'));
   assert(!elements.systemJobStatus.innerHTML.includes('<span>health_job_type</span>'));
   assert(!elements.systemJobStatus.innerHTML.includes('<span>health_job_status</span>'));
-  assert(elements.systemJobStatus.innerHTML.includes('mediaJobsRefreshBtn'));
+  assert.strictEqual(refreshButton.title, 'health_job_refresh');
   assert(elements.systemJobStatus.innerHTML.includes('52%'));
   assert(elements.systemJobStatus.innerHTML.includes('mediaJobCancelBtn'));
   assert(elements.systemJobStatus.innerHTML.includes('data-job-id="audit:upload-1"'));
@@ -161,14 +168,14 @@ async function run() {
   assert(calls.includes('/api/admin/runtime-diagnostics?limit=100&mediaJobDays=5'));
   assert.strictEqual(module.jobTypeLabel('subtitle'), 'health_subtitle_jobs');
 
-  const filterChange = (key, value) => elements.systemJobStatus.dispatch('change', {
+  const filterChange = (key, value) => jobsPanel.dispatch('change', {
     target: {
       dataset: { mediaJobFilter: key },
       value,
       closest: () => ({ dataset: { mediaJobFilter: key }, value })
     }
   });
-  const filterOptionClick = (key, value) => elements.systemJobStatus.dispatch('click', {
+  const filterOptionClick = (key, value) => jobsPanel.dispatch('click', {
     target: {
       dataset: { filterKey: key, filterValue: value },
       closest: (selector) => selector === '.mediaJobFilterOption'
@@ -202,16 +209,27 @@ async function run() {
   await module.refresh();
   assert.strictEqual(calls.length, 12, 'clear causes all endpoints to reload');
 
-  await elements.systemJobStatus.dispatch('click', {
-    target: {
-      disabled: false,
-      closest: (selector) => selector === '.mediaJobsRefreshBtn' ? { disabled: false } : null
-    }
+  const clickRefresh = () => jobsPanel.dispatch('click', {
+    target: { closest: selector => selector === '.mediaJobsRefreshBtn' ? refreshButton : null }
   });
+  const refreshing = clickRefresh();
+  assert.strictEqual(refreshButton.disabled, true);
+  await clickRefresh();
+  await refreshing;
+  assert.strictEqual(refreshButton.disabled, false);
   assert.strictEqual(calls.length, 16, 'refresh button reloads all health endpoints');
   assert(calls.includes('/api/admin/system-health?mediaJobDays=1&refresh=1'), 'refresh button bypasses server health cache');
   assert(calls.includes('/api/admin/runtime-diagnostics?limit=100&mediaJobDays=1'));
 
+  failHealth = true;
+  await clickRefresh();
+  assert.strictEqual(refreshButton.disabled, false);
+  failHealth = false;
+  responses['/api/admin/system-health'].mediaJobs[0].progress = 73;
+  await clickRefresh();
+  assert.strictEqual(calls.length, 24);
+  assert(elements.systemJobStatus.innerHTML.includes('73%'));
+  assert.strictEqual(refreshButton.disabled, false);
   console.log('admin system health tests passed');
 }
 
