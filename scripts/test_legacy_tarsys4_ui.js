@@ -21,10 +21,14 @@ class Element {
   focus() {}
 }
 async function run() {
+  const integrationScript = fs.readFileSync('public/main-integrations.js', 'utf8');
+  assert.match(integrationScript, /if \(kindOf\(item \|\| \{\}\) === 'legacy'\) \{[\s\S]*?detailsSubtitle\.hidden = true;[\s\S]*?legacyWorkspace\?\.renderDetails\(\);/);
   const integrationStyles = fs.readFileSync('public/styles/main-integrations.css', 'utf8');
   assert.doesNotMatch(integrationStyles, /body\.legacy-tarsys4-mode \.asset-list-page-(?:btn|current|size)/);
   assert.match(integrationStyles, /body\.legacy-tarsys4-mode \.legacy-results-grid \.asset-card\s*\{[\s\S]*?rgba\(74, 92, 129, \.6\)/);
   assert.match(integrationStyles, /html\[data-theme="light"\] body\.legacy-tarsys4-mode \.legacy-results-grid \.asset-card \{ border-color: #dfe4ec; background: #f1f3f6;/);
+  assert.match(integrationStyles, /body\.legacy-tarsys4-mode #panelIngest > \.ingest-panel-card \{[\s\S]*?background: linear-gradient\(180deg, #2c3140 0%, #252a36 100%\)/);
+  assert.match(integrationStyles, /body\.legacy-tarsys4-mode #searchQueryInput \{[\s\S]*?background: var\(--bg\)/);
   assert.match(integrationStyles, /body\.legacy-tarsys4-mode \.integration-results-toolbar \{[^}]*flex-wrap:\s*nowrap/);
   assert.match(integrationStyles, /body\.legacy-tarsys4-mode #integrationResultsPane > \.integration-pane-heading \{ display: none; \}/);
   const form = new Element(); const query = new Element(); const clear = new Element();

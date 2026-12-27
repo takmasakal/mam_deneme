@@ -159,9 +159,9 @@ html[data-theme="light"] body.integration-workspace-mode #panelIngest .search-cl
 body.legacy-tarsys4-mode #panelIngest > .ingest-panel-card {
   margin-top: 12px;
   padding: 14px;
-  border: 1px solid #334153;
+  border: 1px solid #3d4353;
   border-radius: 12px;
-  background: #111a25;
+  background: linear-gradient(180deg, #2c3140 0%, #252a36 100%);
   box-shadow: 0 8px 24px rgba(0, 0, 0, .12);
 }
 body.legacy-tarsys4-mode #searchForm {
@@ -187,8 +187,8 @@ body.legacy-tarsys4-mode #searchForm .search-clear-btn {
 }
 body.legacy-tarsys4-mode #searchQueryInput {
   min-height: 42px;
-  border-color: #50647d;
-  background: #0d1621;
+  border-color: var(--line);
+  background: var(--bg);
   font-size: 14px;
 }
 body.legacy-tarsys4-mode #searchForm .search-actions-row { margin-top: 1px; }
@@ -202,9 +202,9 @@ body.legacy-tarsys4-mode #searchForm .search-actions-row button { width: 100%; j
   min-width: 0;
   min-height: 37px;
   padding: 0 10px;
-  border: 1px solid #35465a;
+  border: 1px solid var(--line);
   border-radius: 7px;
-  background: #0d1621;
+  background: var(--bg);
   color: var(--text);
   font: inherit;
   font-size: 12px;
@@ -212,14 +212,14 @@ body.legacy-tarsys4-mode #searchForm .search-actions-row button { width: 100%; j
 #legacySearchTools select:focus-visible,
 #legacySearchTools input:focus-visible { outline: 2px solid #dca94c; outline-offset: 1px; }
 #legacySearchTools .legacy-search-note { padding: 9px 10px; border-left: 2px solid #dca94c; border-radius: 0 6px 6px 0; background: rgba(220, 169, 76, .07); color: #aab8ca; font-size: 11px; line-height: 1.5; }
-#legacySearchTools .legacy-account-card { overflow: hidden; border: 1px solid #344458; border-radius: 9px; background: #151f2c; }
+#legacySearchTools .legacy-account-card { overflow: hidden; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
 #legacySearchTools .legacy-account-card > summary { display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: 10px; padding: 0 11px; color: #d5deea; font-size: 12px; font-weight: 700; list-style: none; cursor: pointer; }
 #legacySearchTools .legacy-account-card > summary::-webkit-details-marker { display: none; }
 #legacySearchTools .legacy-account-chevron { color: #93a5bb; font-size: 17px; transition: transform .16s ease; }
 #legacySearchTools .legacy-account-card[open] .legacy-account-chevron { transform: rotate(180deg); }
 #legacySearchTools .legacy-account-fields { display: grid; gap: 9px; padding: 0 11px 11px; }
 #legacySearchTools .legacy-account-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-#legacySearchTools .legacy-account-actions button { min-height: 34px; padding: 0 11px; border: 1px solid #40536c; border-radius: 7px; background: #202d3d; color: #d8e2ef; font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+#legacySearchTools .legacy-account-actions button { min-height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--text); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
 #legacySearchTools .legacy-account-actions button:first-child { border-color: #c9983e; background: #dca94c; color: #19140b; }
 #legacySearchTools .legacy-account-actions button:hover { filter: brightness(1.08); }
 #legacySearchTools .legacy-account-actions button:disabled { cursor: wait; opacity: .6; }
@@ -263,7 +263,7 @@ body.legacy-tarsys4-mode .legacy-keywords-section summary { display: flex; align
 body.legacy-tarsys4-mode .legacy-keywords-section summary span { color: #9eafc4; font-size: 10px; font-variant-numeric: tabular-nums; }
 body.legacy-tarsys4-mode .legacy-keywords-value { margin-top: 9px; padding-top: 9px; border-top: 1px solid #344458; color: #aab8ca; font-size: 11px; line-height: 1.55; overflow-wrap: anywhere; }
 
-html[data-theme="light"] body.legacy-tarsys4-mode #panelIngest > .ingest-panel-card { border-color: #d7dfe9; background: #f6f8fb; }
+html[data-theme="light"] body.legacy-tarsys4-mode #panelIngest > .ingest-panel-card { border-color: #d2d6df; background: #edeff2; }
 html[data-theme="light"] body.legacy-tarsys4-mode #searchForm .search-title-row { border-color: #dce3ec; }
 html[data-theme="light"] body.legacy-tarsys4-mode #searchQueryInput,
 html[data-theme="light"] #legacySearchTools select,

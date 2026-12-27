@@ -190,8 +190,14 @@
   function renderDetails() {
     const item = selectedIntegration();
     detailsTitle.textContent = t('detailsTitle');
+    if (kindOf(item || {}) === 'legacy') {
+      detailsSubtitle.textContent = '';
+      detailsSubtitle.hidden = true;
+      legacyWorkspace?.renderDetails();
+      return;
+    }
+    detailsSubtitle.hidden = false;
     detailsSubtitle.textContent = t('detailsSubtitle');
-    if (kindOf(item || {}) === 'legacy') { legacyWorkspace?.renderDetails(); return; }
     const itemName = item ? labelOf(item) : '';
     detailsBody.innerHTML = `<div class="integration-detail-empty"><span class="integration-detail-mark" aria-hidden="true">${item ? iconOf(kindOf(item)) : '·'}</span><h3>${escapeHtml(t('detailsEmptyTitle'))}</h3><p>${escapeHtml(item ? `${itemName} · ${t('detailsEmptyText')}` : t('detailsEmptyText'))}</p></div>`;
   }
