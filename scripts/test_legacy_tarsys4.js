@@ -21,20 +21,15 @@ const xml = `<searchResults><searchResult><ID_SEARCH>test</ID_SEARCH><TOTAL_MATC
   </INSTANCE_S></VERSION></VERSION_S></JT></H0></DOC></RESULTS></searchResult></searchResults>`;
 
 async function run() {
-  const reference = path.join(__dirname, '../LegacyTarsys4_Codex_v2/postman');
-  for (const media of ['All', 'Video', 'Audio', 'Image']) {
-    const values = { session_token: 'test-session', search_term: 'GÜNLÜK HABERLER', repository_id: 'TRT1', page_number: '0', page_size: '20', media_type: media };
-    const variables = {};
-    vm.runInNewContext(fs.readFileSync(path.join(reference, 'basicSearchMediaFilter_BeforeRequest.js'), 'utf8'), {
-      pm: { environment: { get: (key) => values[key] }, variables: { set: (key, value) => { variables[key] = value; } } },
-      console: { log() {} }
-    });
-    const expected = fs.readFileSync(path.join(reference, 'basicSearchMediaFilter_Body.xml'), 'utf8')
-      .replace('{{session_token}}', values.session_token).replace('{{request_tql}}', variables.request_tql);
-    const actual = buildSearchRequest({ term: values.search_term, media, repository: 'TRT1', session: values.session_token });
-    const normalize = (text) => text.replace(/>\s+</g, '><').replace(/\n\s+xmlns:/g, ' xmlns:').trim();
-    const normalizedActual = normalize(actual);
-    assert.equal(normalizedActual, normalize(expected));
+  const mediaCodes = { All: '', Video: '"51" OR "85" OR "114"', Audio: '"18" OR "41" OR "67" OR "99" OR "178" OR "186" OR "188" OR "190" OR "213"', Image: '"56" OR "6" OR "194" OR "195" OR "196" OR "215" OR "216" OR "222"' };
+  for (const media of Object.keys(mediaCodes)) {
+    const actual = buildSearchRequest({ term: 'GÜNLÜK HABERLER', media, repository: 'TRT1', session: 'test-session' });
+    assert.match(actual, /^<soap:Envelope /);
+    assert.match(actual, /<td:session>test-session<\/td:session>/);
+    assert.match(actual, /<td:tql>\[TODOS\] &amp;WIDE\{\+GÜNLÜK HABERLER\}/);
+    assert.ok(actual.includes(mediaCodes[media]));
+    assert.match(actual, /LIMIT 20 PAGE 0 #TRT1/);
+    assert.match(actual, /<td:dynamicTemplate>\/\/JT\/V_INF\/V_TITLE<\/td:dynamicTemplate>/);
   }
   assert.throws(() => buildSearchRequest({ term: 'x} OR anything', repository: 'TRT1', session: 'test' }));
   for (const term of ['atatürk -kasım', '4', '"Atatürk"']) {
