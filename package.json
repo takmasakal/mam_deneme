@@ -48,7 +48,12 @@
     "worker:ai": "node src/workers/aiOperationsWorker.js",
     "worker:s3-share": "node src/workers/s3ShareWorker.js",
     "sync-login-version": "node scripts/sync-login-version.js",
-    "lint": "eslint src public scripts keycloak-theme ocrtest_lab eslint.config.cjs"
+    "lint": "eslint src public scripts keycloak-theme ocrtest_lab eslint.config.cjs",
+    "test:legacy-tarsys4": "node scripts/test_legacy_tarsys4.js",
+    "test:legacy-tarsys4-login": "node scripts/test_legacy_tarsys4_login.js",
+    "test:legacy-tarsys4-runtime": "node scripts/test_legacy_tarsys4_runtime.js",
+    "test:legacy-tarsys4-ui": "node scripts/test_legacy_tarsys4_ui.js",
+    "test:legacy-tarsys4-transport": "node scripts/test_legacy_tarsys4_transport.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1157.0",
@@ -57,7 +62,8 @@
     "busboy": "^1.6.0",
     "express": "^4.19.2",
     "nanoid": "^5.0.7",
-    "pg": "^8.19.0"
+    "pg": "^8.19.0",
+    "saxes": "^6.0.0"
   },
   "overrides": {
     "qs": "^6.16.1"
