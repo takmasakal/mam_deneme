@@ -1,4 +1,69 @@
 (function attachMainMediaViewerModule(global) {
+  function createReadOnlyMediaViewer({ escapeHtml: esc, t }) {
+    const clock = (seconds) => {
+      const value = Math.max(0, Math.floor(Number(seconds) || 0));
+      return [Math.floor(value / 3600), Math.floor(value / 60) % 60, value % 60].map((part) => String(part).padStart(2, '0')).join(':');
+    };
+    function render(asset) {
+      return `<div class="viewer-shell remote-viewer"><div class="viewer-core">
+        <div class="viewer-head"><h4 class="viewer-asset-name">${esc(asset.title)}</h4><div class="viewer-tc"><strong data-remote-clock>00:00:00</strong><span class="viewer-rate-group"><button type="button" class="viewer-rate-btn" data-remote-rate aria-label="${esc(t('playbackRate'))}">1x</button></span></div></div>
+        <div class="video-top-layout no-audio-side"><div class="video-main-col">
+        <div class="viewer-resizable video-resizable"><video controls playsinline class="asset-viewer" data-remote-media preload="metadata" src="${esc(asset.previewUrl)}" poster="${esc(asset.thumbnailUrl || '')}"></video></div>
+        <div class="custom-player-bar" data-remote-controls hidden>
+          <button type="button" data-remote-play title="${esc(t('play'))}" aria-label="${esc(t('play'))}">▶</button>
+          <span class="custom-time" data-remote-current>00:00:00</span>
+          <div class="custom-seek-wrap"><input class="custom-seek" data-remote-seek type="range" min="0" max="1000" step="1" value="0" aria-label="${esc(t('seek'))}"></div>
+          <span class="custom-time" data-remote-duration>00:00:00</span>
+          <div class="custom-volume-wrap"><button type="button" data-remote-mute title="${esc(t('volume'))}" aria-label="${esc(t('volume'))}">🔊</button><div class="custom-volume-popover"><input class="custom-volume custom-volume-vertical" data-remote-volume type="range" min="0" max="1" step="0.01" value="1" aria-label="${esc(t('volume'))}"></div></div>
+          <button type="button" data-remote-fullscreen title="${esc(t('fullscreen'))}" aria-label="${esc(t('fullscreen'))}">⛶</button>
+        </div><p data-legacy-media-error role="alert" hidden>${esc(t('mediaError'))}</p></div></div></div></div>`;
+    }
+    function mount(root) {
+      const media = root.querySelector('[data-remote-media]');
+      if (!media) return () => {};
+      const controls = root.querySelector('[data-remote-controls]');
+      const play = root.querySelector('[data-remote-play]');
+      const seek = root.querySelector('[data-remote-seek]');
+      const mute = root.querySelector('[data-remote-mute]');
+      const volume = root.querySelector('[data-remote-volume]');
+      const rate = root.querySelector('[data-remote-rate]');
+      const error = root.querySelector('[data-legacy-media-error]');
+      const listeners = new AbortController();
+      const on = (element, name, handler) => element?.addEventListener(name, handler, { signal: listeners.signal });
+      const sync = () => {
+        root.querySelector('[data-remote-current]').textContent = clock(media.currentTime);
+        root.querySelector('[data-remote-clock]').textContent = clock(media.currentTime);
+        root.querySelector('[data-remote-duration]').textContent = clock(media.duration);
+        seek.value = Number.isFinite(media.duration) && media.duration > 0 ? String(media.currentTime / media.duration * 1000) : '0';
+        seek.disabled = !Number.isFinite(media.duration) || media.duration <= 0;
+        seek.setAttribute('aria-valuetext', clock(media.currentTime));
+        play.textContent = media.paused ? '▶' : '❚❚';
+        play.setAttribute('aria-label', t(media.paused ? 'play' : 'pause'));
+        play.title = t(media.paused ? 'play' : 'pause');
+        mute.textContent = media.muted || media.volume === 0 ? '🔇' : '🔊';
+        mute.setAttribute('aria-pressed', String(media.muted));
+        volume.value = String(media.volume);
+        rate.textContent = media.playbackRate + 'x';
+      };
+      for (const name of ['timeupdate', 'durationchange', 'loadedmetadata', 'play', 'pause', 'ended', 'volumechange', 'ratechange']) on(media, name, sync);
+      on(media, 'error', () => { error.hidden = false; });
+      on(play, 'click', () => { if (media.paused) media.play().catch(() => { error.hidden = false; }); else media.pause(); });
+      on(seek, 'input', () => { if (Number.isFinite(media.duration)) media.currentTime = Number(seek.value) / 1000 * media.duration; });
+      on(mute, 'click', () => { media.muted = !media.muted; });
+      on(volume, 'input', () => { media.volume = Number(volume.value); media.muted = media.volume === 0; });
+      on(rate, 'click', () => { const rates = [0.5, 1, 1.5, 2]; media.playbackRate = rates[(rates.indexOf(media.playbackRate) + 1) % rates.length]; });
+      on(root.querySelector('[data-remote-fullscreen]'), 'click', () => {
+        const viewer = root.querySelector('.remote-viewer');
+        if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+        else if (viewer?.requestFullscreen) viewer.requestFullscreen().catch(() => {});
+        else media.webkitEnterFullscreen?.();
+      });
+      media.controls = false; controls.hidden = false; sync();
+      return () => { listeners.abort(); media.pause(); media.removeAttribute('src'); media.load(); };
+    }
+    return { render, mount };
+  }
+  global.createReadOnlyMediaViewer = createReadOnlyMediaViewer;
   function createMainMediaViewerModule(deps) {
     const {
       t,

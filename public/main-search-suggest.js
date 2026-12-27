@@ -118,6 +118,7 @@
     }
 
     async function requestSearchSuggestions() {
+      if (document.body.classList.contains('legacy-tarsys4-mode')) return;
       const query = String(searchQueryInput?.value || '').trim();
       if (query.length < 3) {
         hideSearchSuggestions();

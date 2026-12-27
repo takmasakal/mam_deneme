@@ -15,6 +15,7 @@
   const detailsSubtitle = document.getElementById('integrationDetailsSubtitle');
   const detailsBody = document.getElementById('integrationDetailsBody');
   if (!brandButton || !navPane || !sourceCards || !resultsPane || !resultsBody || !detailsPane || !detailsBody) return;
+  const legacyWorkspace = global.createLegacyTarsys4Workspace?.({ languageSelect, resultsBody, detailsBody });
 
   const copy = {
     en: {
@@ -53,6 +54,7 @@
   const t = (key) => copy[lang()][key] || key;
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
   const kindOf = (item) => {
+    if (item.type === 'tedial-legacy-tarsys4') return 'legacy';
     const identity = `${item.type || ''} ${item.name || ''} ${item.displayName || ''}`.toLowerCase();
     if (/\bsas\b|belgelik/.test(identity)) return 'sas';
     if (/e-radyo|e-radio|radio|radyo|midas/.test(identity)) return 'radio';
@@ -143,14 +145,16 @@
       const kind = kindOf(item);
       const id = String(item.id || `${kind}-${labelOf(item)}`);
       const active = id === selectedId;
-      const scope = kind === 'radio' ? t('audioOnly') : t('allTypes');
+      const scope = kind === 'legacy' ? 'All · Video · Audio · Image' : kind === 'radio' ? t('audioOnly') : t('allTypes');
       const description = kind === 'sas' ? t('sasDescription') : kind === 'radio' ? t('radioDescription') : labelOf(item);
       const action = kind === 'sas' ? t('openSas') : kind === 'radio' ? t('openRadio') : labelOf(item);
-      const status = item.previewMode ? t('preview') : t('connected');
+      const status = item.type === 'tedial-legacy-tarsys4'
+        ? (lang() === 'tr' ? 'Kullanıcı hesabı ile erişim' : 'Personal account access')
+        : item.previewMode ? t('preview') : t('connected');
       return `<button class="integration-source-card ${active ? 'is-selected' : ''}" type="button" data-source-id="${escapeHtml(id)}" aria-pressed="${active}">
         <span class="integration-source-icon" aria-hidden="true">${iconOf(kind)}</span>
         <span class="integration-source-content"><strong>${escapeHtml(labelOf(item))}</strong><span class="integration-source-description">${escapeHtml(description)}</span><span class="integration-source-scope">${escapeHtml(scope)}</span></span>
-        <span class="integration-source-status ${item.previewMode ? 'is-preview' : 'is-connected'}"><i aria-hidden="true"></i>${escapeHtml(status)}</span>
+        <span class="integration-source-status ${kind === 'legacy' || item.previewMode ? 'is-preview' : 'is-connected'}"><i aria-hidden="true"></i>${escapeHtml(status)}</span>
         <span class="integration-source-action">${escapeHtml(action)} <span aria-hidden="true">→</span></span>
       </button>`;
     }).join('');
@@ -161,13 +165,22 @@
     if (!item) {
       resultsTitle.textContent = t('connections');
       resultsSubtitle.textContent = t('chooseConnection');
+      resultsSubtitle.hidden = false;
       resultsBody.innerHTML = `<div class="integration-column-state"><span class="integration-column-icon" aria-hidden="true">↖</span><h3>${escapeHtml(t('chooseConnection'))}</h3></div>`;
       return;
     }
     const kind = kindOf(item);
+    if (kind === 'legacy') {
+      resultsTitle.textContent = labelOf(item);
+      resultsSubtitle.textContent = '';
+      resultsSubtitle.hidden = true;
+      legacyWorkspace?.renderResults();
+      return;
+    }
     const radio = kind === 'radio';
     resultsTitle.textContent = radio ? t('radioTitle') : kind === 'sas' ? t('sasTitle') : labelOf(item);
     resultsSubtitle.textContent = radio ? t('radioResultsSubtitle') : t('sasResultsSubtitle');
+    resultsSubtitle.hidden = false;
     const title = radio ? t('radioEmptyTitle') : t('sasEmptyTitle');
     const description = radio ? t('radioEmptyText') : t('sasEmptyText');
     resultsBody.innerHTML = `<div class="integration-results-toolbar"><span class="integration-result-type">${escapeHtml(radio ? t('audioOnly') : t('allTypes'))}</span><button type="button" class="integration-refresh-btn" data-refresh-connections>${escapeHtml(t('refresh'))}</button></div>
@@ -178,11 +191,13 @@
     const item = selectedIntegration();
     detailsTitle.textContent = t('detailsTitle');
     detailsSubtitle.textContent = t('detailsSubtitle');
+    if (kindOf(item || {}) === 'legacy') { legacyWorkspace?.renderDetails(); return; }
     const itemName = item ? labelOf(item) : '';
     detailsBody.innerHTML = `<div class="integration-detail-empty"><span class="integration-detail-mark" aria-hidden="true">${item ? iconOf(kindOf(item)) : '·'}</span><h3>${escapeHtml(t('detailsEmptyTitle'))}</h3><p>${escapeHtml(item ? `${itemName} · ${t('detailsEmptyText')}` : t('detailsEmptyText'))}</p></div>`;
   }
 
   function render() {
+    legacyWorkspace?.sync(workspaceOpen ? selectedIntegration() : null);
     updateBrand();
     syncUploadType();
     navPane.setAttribute('aria-label', t('connections'));

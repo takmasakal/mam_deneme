@@ -189,7 +189,19 @@
       `;
     }
 
-    return { render };
+    // External archives use the same card structure and styles as local assets,
+    // with their own selection reference and read-only metadata.
+    function renderReadOnly(asset) {
+      const thumb = asset.thumbnailUrl
+        ? `<img class="asset-thumb" loading="lazy" decoding="async" src="${escapeHtml(asset.thumbnailUrl)}" alt="${escapeHtml(asset.title)}">`
+        : `<div class="asset-thumb asset-thumb-file">${escapeHtml(asset.typeLabel)}</div>`;
+      return `<article class="asset-card card-art-glass ${asset.selected ? 'selected' : ''}" data-legacy-ref="${escapeHtml(asset.ref)}" tabindex="0" role="button" aria-pressed="${Boolean(asset.selected)}">
+        ${thumb}<div class="asset-card-body"><h3><span class="type-icon" aria-hidden="true">${escapeHtml(asset.typeIcon || '◈')}</span><span class="asset-card-title" title="${escapeHtml(asset.title)}">${asset.titleHtml || escapeHtml(asset.title)}</span></h3>
+        <div class="asset-meta">${escapeHtml(asset.typeLabel)} | ${escapeHtml(asset.sourceLabel)}</div>
+        ${(asset.metadata || []).filter((field) => field.value).map((field) => `<div class="asset-meta">${escapeHtml(field.label)}: ${escapeHtml(field.value)}</div>`).join('')}
+        <div class="asset-card-footer"><div class="chips asset-card-tags">${(asset.tags || []).map((tag) => `<span class="chip">${escapeHtml(tag)}</span>`).join('')}</div></div></div></article>`;
+    }
+    return { render, renderReadOnly };
   }
 
   global.createMainAssetCardRenderer = createMainAssetCardRenderer;

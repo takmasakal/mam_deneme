@@ -5,6 +5,7 @@ function normalizeList(value) {
 }
 
 function integrationKind(item = {}) {
+  if (item.type === 'tedial-legacy-tarsys4') return 'legacy';
   const identity = `${item.type || ''} ${item.name || ''} ${item.localizedNames?.tr || ''}`.toLowerCase();
   if (/\bsas\b|belgelik/.test(identity)) return 'sas';
   if (/e-radyo|e-radio|radio|radyo|midas/.test(identity)) return 'radio';
@@ -121,11 +122,12 @@ function createIntegrationService({ pool, idFactory, providers = [], fallbackPro
     if (!type) throw new Error('Entegrasyon kodu zorunludur');
     if (!/^[a-z0-9][a-z0-9._-]{1,63}$/.test(type)) throw new Error('Entegrasyon kodu yalnızca küçük harf, rakam, nokta, tire ve alt çizgi içerebilir');
     const incomingConfig = normalizeConnectionConfig(input.config);
+    const providerConfig = providerMap.get(type)?.normalizeConfig?.(input.config || {}) || {};
     return {
       name,
       type,
       enabled: Boolean(input.enabled),
-      config: { ...incomingConfig, localizedNames },
+      config: { ...incomingConfig, ...providerConfig, localizedNames },
       localizedNames,
       allowedUsers: normalizeList(input.allowedUsers),
       allowedGroups: normalizeList(input.allowedGroups)
@@ -148,7 +150,7 @@ function createIntegrationService({ pool, idFactory, providers = [], fallbackPro
     const current = await pool.query('SELECT * FROM integrations WHERE id = $1 LIMIT 1', [id]);
     if (!current.rows[0]) return null;
     const previous = mapRow(current.rows[0]);
-    const value = validateInput({ ...previous, ...input });
+    const value = validateInput({ ...previous, ...input, config: { ...previous.config, ...(input.config || {}) } });
     const result = await pool.query(
       `UPDATE integrations SET name=$2, type=$3, enabled=$4, config=$5::jsonb,
        allowed_users=$6, allowed_groups=$7, updated_at=NOW(), updated_by=$8 WHERE id=$1 RETURNING *`,
@@ -178,6 +180,7 @@ function createIntegrationService({ pool, idFactory, providers = [], fallbackPro
 
     return all.filter(isAvailable).map((item) => {
       const kind = integrationKind(item);
+      const provider = providerMap.get(item.type);
   const displayName = kind === 'sas' ? 'SAS' : kind === 'radio' ? 'e-Radyo' : (item.localizedNames?.tr || item.name);
       return {
         id: item.id,
@@ -185,13 +188,17 @@ function createIntegrationService({ pool, idFactory, providers = [], fallbackPro
         name: displayName,
         displayName,
         enabled: true,
-        previewMode,
-        mediaTypes: kind === 'radio' ? ['audio'] : ['video', 'audio', 'document', 'photo', 'other']
+        previewMode: provider?.previewMode ?? previewMode,
+        ...(provider?.status ? { status: kind === 'legacy' && item.config?.authUrl && item.config?.searchUrl
+          ? 'ready_for_search' : provider.status } : {}),
+        ...(provider?.searchFilters ? { searchFilters: provider.searchFilters.filter((filter) =>
+          filter === 'all' || !Array.isArray(user.allowedAssetTypes) || user.allowedAssetTypes.includes(filter === 'image' ? 'photo' : filter)) } : {}),
+        mediaTypes: provider?.mediaTypes || (kind === 'radio' ? ['audio'] : ['video', 'audio', 'document', 'photo', 'other'])
       };
     });
   }
 
-  async function testConnection(id) {
+  async function testConnection(id, user) {
     const result = await pool.query('SELECT * FROM integrations WHERE id = $1 LIMIT 1', [id]);
     if (!result.rows[0]) return null;
     const integration = mapRow(result.rows[0]);
@@ -199,10 +206,15 @@ function createIntegrationService({ pool, idFactory, providers = [], fallbackPro
     if (!provider?.testConnection) {
       return { connected: false, status: 'adapter_required', message: 'Bu entegrasyon türü için bağlantı adaptörü henüz eklenmedi.' };
     }
-    return provider.testConnection(integration);
+    return provider.testConnection(integration, user);
   }
 
-  return { ensureSchema, getGlobalSettings, setGlobalEnabled, listAll, create, update, remove, listAvailableForUser, testConnection, previewMode };
+  async function getById(id) {
+    const result = await pool.query('SELECT * FROM integrations WHERE id = $1 LIMIT 1', [id]);
+    return result.rows[0] ? mapRow(result.rows[0]) : null;
+  }
+
+  return { ensureSchema, getGlobalSettings, setGlobalEnabled, listAll, getById, create, update, remove, listAvailableForUser, testConnection, previewMode };
 }
 
 module.exports = { createIntegrationService };

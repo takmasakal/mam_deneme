@@ -7569,6 +7569,7 @@ const integrationModule = createIntegrationModule({
   pool,
   idFactory: nanoid,
   resolveEffectivePermissions,
+  assetAccessService,
   recordAuditEvent
 });
 integrationModule.registerRoutes(app);
