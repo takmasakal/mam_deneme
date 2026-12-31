@@ -89,11 +89,38 @@ body.legacy-tarsys4-mode #panelIngest > .ingest-panel-card:has(#ingestForm) { di
 .legacy-detail-thumbnail { object-fit: contain; max-height: 45vh; }
 .legacy-asset-detail .metadata-fieldset { min-width: 0; }
 .legacy-asset-detail .metadata-fieldset input, .legacy-asset-detail .metadata-fieldset textarea { width: 100%; }
-.remote-viewer .custom-player-bar { grid-template-columns: auto auto minmax(0, 1fr) auto auto auto; }
+#integrationDetailsPane .integration-pane-heading:has(.viewer-tc) {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px;
+}
+#integrationDetailsPane .viewer-tc { margin-inline: auto; white-space: nowrap; }
+#integrationDetailsBody .legacy-asset-detail.video-detail-mode:not(.detail-video-pinned) .remote-viewer .viewer-head {
+  min-height: 30px;
+}
+#integrationDetailsBody .legacy-asset-detail.video-detail-mode .remote-viewer .viewer-head .viewer-asset-name {
+  max-width: calc(100% - 38px);
+}
+.remote-viewer .video-resizable { min-width: 0; min-height: 0; }
+.remote-viewer .video-top-layout.no-audio-side { grid-template-columns: minmax(0, 1fr); }
+.remote-viewer .custom-seek, .remote-viewer .custom-seek-wrap { min-width: 0; }
+.remote-viewer .custom-player-bar {
+  display: flex; flex-wrap: nowrap; gap: 6px; width: 100%; box-sizing: border-box;
+}
+.remote-viewer .custom-player-bar > button,
+.remote-viewer .custom-player-bar .custom-volume-wrap { flex: 0 0 auto; }
+.remote-viewer .custom-player-bar > button { min-width: 30px; padding-inline: 5px; }
+.remote-viewer .custom-player-bar .custom-time { flex: 0 0 auto; white-space: nowrap; }
+.remote-viewer .custom-player-bar .custom-seek-wrap { flex: 1 1 0; width: auto; }
+.remote-viewer .viewer-core { container-type: inline-size; }
 .remote-viewer [hidden] { display: none !important; }
-.remote-viewer:fullscreen { display: flex; align-items: center; justify-content: center; background: #000; }
-.remote-viewer:fullscreen > .viewer-core { width: 100%; }
-.remote-viewer:fullscreen .video-resizable { max-height: 85vh; width: 100%; }
+.remote-viewer .player-toolbar-row { justify-content: space-between; }
+.remote-viewer [data-remote-fullscreen] {
+  width: 34px; height: 30px; padding: 0; background: #262626; border: 1px solid #4a4a4a; color: #e7edf8;
+}
+@container (max-width: 360px) {
+  .remote-viewer .custom-player-bar { gap: 3px; padding: 4px; }
+  .remote-viewer .custom-player-bar button { min-width: 24px; padding: 0 3px; }
+  .remote-viewer .custom-time { font-size: 10px; }
+}
 body.legacy-tarsys4-mode .integration-pane-heading { margin-bottom: 8px; padding-bottom: 0; border-bottom: 0; }
 body.legacy-tarsys4-mode .integration-pane-heading p { margin: 4px 0; }
 body.legacy-tarsys4-mode #integrationResultsPane > .integration-pane-heading { display: none; }

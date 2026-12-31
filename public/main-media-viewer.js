@@ -1,65 +1,66 @@
 (function attachMainMediaViewerModule(global) {
-  function createReadOnlyMediaViewer({ escapeHtml: esc, t }) {
-    const clock = (seconds) => {
-      const value = Math.max(0, Math.floor(Number(seconds) || 0));
-      return [Math.floor(value / 3600), Math.floor(value / 60) % 60, value % 60].map((part) => String(part).padStart(2, '0')).join(':');
-    };
-    function render(asset) {
-      return `<div class="viewer-shell remote-viewer"><div class="viewer-core">
-        <div class="viewer-head"><h4 class="viewer-asset-name">${esc(asset.title)}</h4><div class="viewer-tc"><strong data-remote-clock>00:00:00</strong><span class="viewer-rate-group"><button type="button" class="viewer-rate-btn" data-remote-rate aria-label="${esc(t('playbackRate'))}">1x</button></span></div></div>
-        <div class="video-top-layout no-audio-side"><div class="video-main-col">
-        <div class="viewer-resizable video-resizable"><video controls playsinline class="asset-viewer" data-remote-media preload="metadata" src="${esc(asset.previewUrl)}" poster="${esc(asset.thumbnailUrl || '')}"></video></div>
-        <div class="custom-player-bar" data-remote-controls hidden>
-          <button type="button" data-remote-play title="${esc(t('play'))}" aria-label="${esc(t('play'))}">▶</button>
-          <span class="custom-time" data-remote-current>00:00:00</span>
-          <div class="custom-seek-wrap"><input class="custom-seek" data-remote-seek type="range" min="0" max="1000" step="1" value="0" aria-label="${esc(t('seek'))}"></div>
-          <span class="custom-time" data-remote-duration>00:00:00</span>
-          <div class="custom-volume-wrap"><button type="button" data-remote-mute title="${esc(t('volume'))}" aria-label="${esc(t('volume'))}">🔊</button><div class="custom-volume-popover"><input class="custom-volume custom-volume-vertical" data-remote-volume type="range" min="0" max="1" step="0.01" value="1" aria-label="${esc(t('volume'))}"></div></div>
-          <button type="button" data-remote-fullscreen title="${esc(t('fullscreen'))}" aria-label="${esc(t('fullscreen'))}">⛶</button>
-        </div><p data-legacy-media-error role="alert" hidden>${esc(t('mediaError'))}</p></div></div></div></div>`;
-    }
-    function mount(root) {
-      const media = root.querySelector('[data-remote-media]');
-      if (!media) return () => {};
-      const controls = root.querySelector('[data-remote-controls]');
-      const play = root.querySelector('[data-remote-play]');
-      const seek = root.querySelector('[data-remote-seek]');
-      const mute = root.querySelector('[data-remote-mute]');
-      const volume = root.querySelector('[data-remote-volume]');
-      const rate = root.querySelector('[data-remote-rate]');
-      const error = root.querySelector('[data-legacy-media-error]');
-      const listeners = new AbortController();
-      const on = (element, name, handler) => element?.addEventListener(name, handler, { signal: listeners.signal });
-      const sync = () => {
-        root.querySelector('[data-remote-current]').textContent = clock(media.currentTime);
-        root.querySelector('[data-remote-clock]').textContent = clock(media.currentTime);
-        root.querySelector('[data-remote-duration]').textContent = clock(media.duration);
-        seek.value = Number.isFinite(media.duration) && media.duration > 0 ? String(media.currentTime / media.duration * 1000) : '0';
-        seek.disabled = !Number.isFinite(media.duration) || media.duration <= 0;
-        seek.setAttribute('aria-valuetext', clock(media.currentTime));
-        play.textContent = media.paused ? '▶' : '❚❚';
-        play.setAttribute('aria-label', t(media.paused ? 'play' : 'pause'));
-        play.title = t(media.paused ? 'play' : 'pause');
-        mute.textContent = media.muted || media.volume === 0 ? '🔇' : '🔊';
-        mute.setAttribute('aria-pressed', String(media.muted));
-        volume.value = String(media.volume);
-        rate.textContent = media.playbackRate + 'x';
+  function createReadOnlyMediaViewer({ t }) {
+    function previewAsset(asset) {
+      return {
+        id: 'tarsys4:' + asset.ref, type: 'video', title: asset.title, thumbnailUrl: asset.thumbnailUrl,
+        mediaUrl: asset.previewUrl, proxyUrl: asset.previewUrl, videoFrameRate: Number(asset.videoFrameRate) || 25
       };
-      for (const name of ['timeupdate', 'durationchange', 'loadedmetadata', 'play', 'pause', 'ended', 'volumechange', 'ratechange']) on(media, name, sync);
-      on(media, 'error', () => { error.hidden = false; });
-      on(play, 'click', () => { if (media.paused) media.play().catch(() => { error.hidden = false; }); else media.pause(); });
-      on(seek, 'input', () => { if (Number.isFinite(media.duration)) media.currentTime = Number(seek.value) / 1000 * media.duration; });
-      on(mute, 'click', () => { media.muted = !media.muted; });
-      on(volume, 'input', () => { media.volume = Number(volume.value); media.muted = media.volume === 0; });
-      on(rate, 'click', () => { const rates = [0.5, 1, 1.5, 2]; media.playbackRate = rates[(rates.indexOf(media.playbackRate) + 1) % rates.length]; });
-      on(root.querySelector('[data-remote-fullscreen]'), 'click', () => {
-        const viewer = root.querySelector('.remote-viewer');
-        if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
-        else if (viewer?.requestFullscreen) viewer.requestFullscreen().catch(() => {});
-        else media.webkitEnterFullscreen?.();
+    }
+
+    function render(asset) {
+      return global.mediaViewer(previewAsset(asset), {
+        remotePreview: true, fullscreenLabel: t('fullscreen'),
+        showVideoToolsButton: false, includeSubtitleTools: false, includeDetailPin: true
       });
-      media.controls = false; controls.hidden = false; sync();
-      return () => { listeners.abort(); media.pause(); media.removeAttribute('src'); media.load(); };
+    }
+
+    function mount(root, asset) {
+      const viewer = root.querySelector('.remote-viewer');
+      if (!viewer) return () => {};
+      const media = viewer.querySelector('video');
+      const preview = previewAsset(asset);
+      const detail = viewer.closest('.legacy-asset-detail');
+      const heading = root.closest('.integration-details-pane')?.querySelector('.integration-pane-heading');
+      const timecode = viewer.querySelector('.viewer-tc');
+      // The local asset detail panel can remain mounted behind the integration.
+      for (const node of viewer.querySelectorAll('[id]')) node.id = 'remote-' + node.id;
+      const cleanups = [
+        global.initMediaViewerLoadingStates(viewer),
+        global.initFrameControls(media, preview, viewer, { remotePreview: true }),
+        global.initCustomVideoControls(media, viewer, preview),
+        global.initCollapsibleSections(viewer),
+        global.initDetailVideoPin(detail)
+      ];
+      try {
+        cleanups.push(global.initAudioTools(media, preview, viewer));
+      } catch (error) {
+        viewer.querySelector('.audio-tools').hidden = true;
+        console.warn('Audio monitor unavailable', error);
+      }
+      const fullscreen = viewer.querySelector('[data-remote-fullscreen]');
+      const clock = viewer.querySelector('#remote-currentTimecode');
+      clock.tabIndex = 0;
+      clock.setAttribute('role', 'button');
+      clock.title = t('jumpTc');
+      const onClockKey = (event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        event.stopPropagation();
+        clock.click();
+      };
+      clock.addEventListener('keydown', onClockKey);
+      if (heading) heading.appendChild(timecode);
+      const expand = () => global.toggleFullscreenForElement(viewer.querySelector('.viewer-core'));
+      fullscreen.addEventListener('click', expand);
+      return () => {
+        timecode.remove();
+        clock.removeEventListener('keydown', onClockKey);
+        fullscreen.removeEventListener('click', expand);
+        for (const cleanup of cleanups.reverse()) cleanup?.();
+        media.pause();
+        media.removeAttribute('src');
+        media.load();
+      };
     }
     return { render, mount };
   }
@@ -270,6 +271,8 @@ function mediaViewer(asset, options = {}) {
   const audioSideLayout = options.audioSideLayout === true;
   const audioOverlayInViewer = options.audioOverlayInViewer === true;
   const includeDetailPin = options.includeDetailPin === true;
+  const detailVideoPinned = includeDetailPin && detailVideoPinnedRef.get();
+  const remotePreview = options.remotePreview === true;
   const tcInControlBar = options.tcInControlBar === true;
   const toolsWorkspace = options.toolsWorkspace === true;
   const toolsPageClose = options.toolsPageClose === true;
@@ -295,16 +298,18 @@ function mediaViewer(asset, options = {}) {
   `;
 
   if (isVideo(asset)) {
-    const customMode = useCustomLikeTimelineUI();
+    const customMode = remotePreview || useCustomLikeTimelineUI();
     const rawProxyUrl = String(asset.proxyUrl || '').trim();
     const rawDashManifestUrl = String(asset?.dcMetadata?.dashProxyUrl || '').trim();
-    const dashManifestUrl = useMpegDashPlayerUI()
+    const dashManifestUrl = !remotePreview && useMpegDashPlayerUI()
       ? (rawDashManifestUrl || (/\.(mpd)(?:[?#].*)?$/i.test(rawProxyUrl) ? rawProxyUrl : ''))
       : '';
     const playbackSrc = escapeHtml(dashManifestUrl || rawProxyUrl);
     const dashManifestAttr = dashManifestUrl ? ` data-dash-manifest="${escapeHtml(dashManifestUrl)}"` : '';
     const srcAttr = dashManifestUrl ? '' : ` src="${playbackSrc}"`;
     const nativeControlsAttr = customMode ? '' : ' controls';
+    const showPlaybackAudio = !audioSideLayout && !toolsWorkspace && !dashManifestUrl
+      && asset.canDownloadAsset && audioStreamOptions.length > 1;
     if (!asset.proxyUrl) {
       return `
         <div class="empty">${escapeHtml(t('proxy_required'))}</div>
@@ -386,7 +391,7 @@ function mediaViewer(asset, options = {}) {
           </div>
     `;
     return `
-      <div class="viewer-shell">
+      <div class="viewer-shell${remotePreview ? ' remote-viewer' : ''}">
       <div class="viewer-core">
         <div class="viewer-head">
           <h4 class="viewer-asset-name">${escapeHtml(asset.title)}</h4>
@@ -397,7 +402,7 @@ function mediaViewer(asset, options = {}) {
           <div class="video-main-col">
             <div class="viewer-resizable video-resizable${audioOverlayInViewer ? ' video-resizable-audio-overlay' : ''}" data-viewer-loading="video">
               <video id="assetMediaEl" data-asset-id="${escapeHtml(asset.id)}" data-version-id="${escapeHtml(asset.defaultVersionId || asset.originalVersionId || '')}" class="asset-viewer"${nativeControlsAttr} preload="metadata"${srcAttr}${dashManifestAttr} poster="${escapeHtml(asset.thumbnailUrl || '')}"${audioChannelsAttr}>
-                ${subtitleTrackMarkup(asset)}
+                ${remotePreview ? '' : subtitleTrackMarkup(asset)}
               </video>
               ${loadingOverlay()}
               ${audioOverlayInViewer ? `<div class="video-audio-overlay-panel">${audioToolsMarkup}</div>` : ''}
@@ -405,11 +410,15 @@ function mediaViewer(asset, options = {}) {
             ${customMode ? `
             <div class="custom-player-bar" id="customPlayerBar">
               <button type="button" id="customPlayPauseBtn" title="${t('play')}">▶</button>
+              ${remotePreview ? `
+              <button type="button" class="remote-frame-step" id="remote-reverseFrameBtn" title="${t('reverse_frame')}" aria-label="${t('reverse_frame')}">◀◀</button>
+              <button type="button" class="remote-frame-step" id="remote-forwardFrameBtn" title="${t('forward_frame')}" aria-label="${t('forward_frame')}">▶▶</button>` : ''}
               <span id="customCurrentTime" class="custom-time">00:00:00</span>
               <div class="custom-seek-wrap">
                 <input type="range" id="customSeekRange" class="custom-seek" min="0" max="1000" step="1" value="0" />
+                ${remotePreview ? '' : `
                 <span id="customMarkInTick" class="custom-seek-tick custom-seek-tick-in hidden" data-label="IN" title="IN"></span>
-                <span id="customMarkOutTick" class="custom-seek-tick custom-seek-tick-out hidden" data-label="OUT" title="OUT"></span>
+                <span id="customMarkOutTick" class="custom-seek-tick custom-seek-tick-out hidden" data-label="OUT" title="OUT"></span>`}
               </div>
               <span id="customDurationTime" class="custom-time">00:00:00</span>
               <div class="custom-volume-wrap" id="customVolumeWrap">
@@ -420,7 +429,7 @@ function mediaViewer(asset, options = {}) {
               </div>
             </div>
             ` : ''}
-            <div class="player-controls-box control-stickbar">
+            ${remotePreview ? '' : `<div class="player-controls-box control-stickbar">
               ${customMode ? '' : `
               <div class="mark-rail-wrap">
                 <div class="mark-rail" id="markRail">
@@ -430,11 +439,20 @@ function mediaViewer(asset, options = {}) {
               </div>
               `}
               <div class="player-toolbar-row">
+                ${showPlaybackAudio ? `
+                <select class="audio-track-language-select" data-playback-audio-track aria-label="${escapeHtml(t('playback_audio_language'))}">
+                  <option value="">${escapeHtml(t('playback_audio_default'))}</option>
+                  ${audioStreamOptions.map((track, order) => `<option value="${escapeHtml(String(track.index))}">${escapeHtml([
+                    `A${order + 1}`, String(track.language || 'und').toUpperCase(), track.title
+                  ].filter(Boolean).join(' - '))}</option>`).join('')}
+                </select>` : ''}
                 <div class="player-tools pro-tools">
                   <button type="button" id="playBtn" title="${t('play')}" aria-label="${t('play')}">▶</button>
+                  ${remotePreview ? '' : `
                   <button type="button" id="reverseFrameBtn" title="${t('reverse_frame')}" aria-label="${t('reverse_frame')}">◀◀</button>
-                  <button type="button" id="forwardFrameBtn" title="${t('forward_frame')}" aria-label="${t('forward_frame')}">▶▶</button>
+                  <button type="button" id="forwardFrameBtn" title="${t('forward_frame')}" aria-label="${t('forward_frame')}">▶▶</button>`}
                 </div>
+                ${remotePreview ? `<button type="button" data-remote-fullscreen title="${escapeHtml(options.fullscreenLabel)}" aria-label="${escapeHtml(options.fullscreenLabel)}">⛶</button>` : `
                 <div class="timecode-bar compact-timecode control-tools">
                   <button type="button" id="markInBtn">${t('set_in')}</button>
                   <button type="button" id="markOutBtn">${t('set_out')}</button>
@@ -442,9 +460,9 @@ function mediaViewer(asset, options = {}) {
                   <button type="button" id="goOutBtn">${t('go_out')}</button>
                   ${tcInControlBar ? `<div class="viewer-tc viewer-tc-inline">${t('tc')}: <strong id="currentTimecode">00:00:00:00</strong> <span class="viewer-rate-group"><button type="button" id="playbackRateBackBtn" class="viewer-rate-arrow" aria-label="Reverse playback rates">◀</button><button type="button" id="playbackRateBtn" class="viewer-rate-btn" aria-label="Playback rate">1x</button><button type="button" id="playbackRateForwardBtn" class="viewer-rate-arrow" aria-label="Forward playback rates">▶</button></span></div>` : ''}
                   ${showVideoToolsButton ? `<button type="button" id="videoToolsBtn">${t('video_tools')}</button>` : ''}
-                </div>
+                </div>`}
               </div>
-            </div>
+            </div>`}
           </div>
           ${audioSideLayout ? `
           <div class="audio-side-col">
@@ -549,7 +567,7 @@ function mediaViewer(asset, options = {}) {
           </div>
         </div>
         `}
-        ${clipsToolsMarkup({ includeSectionHide: includeClipSectionHide, toolsWorkspace })}
+        ${remotePreview ? '' : clipsToolsMarkup({ includeSectionHide: includeClipSectionHide, toolsWorkspace })}
       </div>
       </div>
     `;

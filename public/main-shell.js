@@ -480,7 +480,7 @@ function initFullscreenOverlay(mediaEl, fullscreenTarget, asset = null) {
     } else if (fsSeek) {
       fsSeek.value = '0';
     }
-    if (fsPlayBtn) fsPlayBtn.textContent = (mediaEl.paused || mediaEl.ended) ? '▶' : '⏸';
+    if (fsPlayBtn) fsPlayBtn.textContent = !mediaEl.__mamIsReversing?.() && (mediaEl.paused || mediaEl.ended) ? '▶' : '⏸';
     const muted = mediaEl.muted || mediaEl.volume <= 0;
     if (fsMuteBtn) {
       fsMuteBtn.textContent = muted ? '🔇' : '🔊';
@@ -540,7 +540,8 @@ function initFullscreenOverlay(mediaEl, fullscreenTarget, asset = null) {
   };
 
   const onPlayToggle = async () => {
-    if (mediaEl.paused || mediaEl.ended) await mediaEl.play().catch(() => {});
+    if (mediaEl.__mamIsReversing?.()) mediaEl.__mamStopReversePlayback();
+    else if (mediaEl.paused || mediaEl.ended) await mediaEl.play().catch(() => {});
     else mediaEl.pause();
     syncOverlay();
   };

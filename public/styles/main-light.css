@@ -227,8 +227,8 @@ html[data-theme="light"] .media-frame {
   color: #f3f6ff;
 }
 
-html[data-theme="light"] #panelDetail #assetDetail .viewer-shell,
-html[data-theme="light"] #panelDetail #assetDetail .viewer-core,
+html[data-theme="light"] #panelDetail :is(#assetDetail, .legacy-asset-detail) .viewer-shell,
+html[data-theme="light"] #panelDetail :is(#assetDetail, .legacy-asset-detail) .viewer-core,
 html[data-theme="light"] #panelDetail #assetDetail .video-main-col,
 html[data-theme="light"] #panelDetail #assetDetail .image-viewer-resizable,
 html[data-theme="light"] #panelDetail #assetDetail .media-frame {
@@ -236,12 +236,12 @@ html[data-theme="light"] #panelDetail #assetDetail .media-frame {
   color: var(--mam-light-text);
 }
 
-html[data-theme="light"] #panelDetail #assetDetail .viewer-resizable,
-html[data-theme="light"] #panelDetail #assetDetail .viewer-resizable > .asset-viewer {
+html[data-theme="light"] #panelDetail :is(#assetDetail, .legacy-asset-detail) .viewer-resizable,
+html[data-theme="light"] #panelDetail :is(#assetDetail, .legacy-asset-detail) .viewer-resizable > .asset-viewer {
   background: #eef0f3;
 }
 
-html[data-theme="light"] #panelDetail #assetDetail .viewer-resizable.video-resizable {
+html[data-theme="light"] #panelDetail :is(#assetDetail, .legacy-asset-detail) .viewer-resizable.video-resizable {
   border: 0;
 }
 
@@ -253,26 +253,26 @@ html[data-theme="light"] .channel-controls {
 }
 
 /* Keep third-column video controls identical to their dark-mode treatment. */
-html[data-theme="light"] #assetDetail .custom-player-bar {
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .custom-player-bar {
   background: #1a1f2b;
   color: #f3f6ff;
   border-color: #3a4156;
 }
 
-html[data-theme="light"] #assetDetail .player-controls-box {
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .player-controls-box {
   background: #141414;
   color: #f3f6ff;
   border-color: #2e2e2e;
 }
 
-html[data-theme="light"] #assetDetail .custom-player-bar button,
-html[data-theme="light"] #assetDetail .player-controls-box button {
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .custom-player-bar button,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .player-controls-box button {
   border-radius: 10px;
   box-shadow: none;
   transform: none;
 }
 
-html[data-theme="light"] #assetDetail .custom-player-bar .custom-seek {
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .custom-player-bar .custom-seek {
   min-height: 0;
   height: 6px;
   margin: 0;
@@ -1640,18 +1640,18 @@ html[data-theme="light"] #panelIngest #mediaFileBtn.file-picker-btn:focus-visibl
 }
 
 /* Light mode detail header timecode and close button */
-html[data-theme="light"] #panelDetailTcSlot .viewer-tc,
-html[data-theme="light"] #panelDetailTcSlot .viewer-tc-inline,
-html[data-theme="light"] #assetDetail .viewer-tc,
-html[data-theme="light"] #assetDetail .viewer-tc-inline {
+html[data-theme="light"] :is(#panelDetailTcSlot, #integrationDetailsPane) .viewer-tc,
+html[data-theme="light"] :is(#panelDetailTcSlot, #integrationDetailsPane) .viewer-tc-inline,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .viewer-tc,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .viewer-tc-inline {
   background: #f1f3f6 !important;
   color: #e60028 !important;
   border-color: #dfe4ec !important;
   box-shadow: 0 5px 14px rgba(18, 27, 40, 0.08) !important;
 }
 
-html[data-theme="light"] #panelDetailTcSlot .viewer-tc strong,
-html[data-theme="light"] #assetDetail .viewer-tc strong {
+html[data-theme="light"] :is(#panelDetailTcSlot, #integrationDetailsPane) .viewer-tc strong,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .viewer-tc strong {
   color: #e60028 !important;
 }
 

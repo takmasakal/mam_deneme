@@ -16,7 +16,7 @@
         noPreview: 'Bu kayıt için doğrulanmış MP4 önizleme bulunmuyor. Ses ve görsel önizlemeleri henüz etkin değil.',
         mediaError: 'Önizleme yüklenemedi. Kaydı yeniden arayın; sorun sürerse bağlantı ayarlarını kontrol edin.',
         omitted: 'Tür yetkisi veya tanınmayan format nedeniyle bu sayfada gösterilmeyen kayıtlar var.',
-        play: 'Oynat', pause: 'Duraklat', seek: 'Konum', volume: 'Ses', fullscreen: 'Tam ekran', playbackRate: 'Oynatma hızı',
+        fullscreen: 'Tam ekran', jumpTc: 'Zaman koduna git',
         metadata: 'Metadata', readOnly: 'Salt okunur', asset: 'Varlık', source: 'Kaynak',
         peopleEmpty: 'Bu kayıtta kişi ve görev bilgisi bulunmuyor.',
         title: 'Başlık', role: 'Görev', people: 'Kişiler / görevler', program_original_name: 'Program orijinal adı', program_name: 'Program yayın adı',
@@ -48,7 +48,7 @@
         noPreview: 'No verified MP4 preview is available for this record. Audio and image previews are not enabled yet.',
         mediaError: 'Preview could not be loaded. Search again; if the problem continues, check the connection settings.',
         omitted: 'Some records on this page are hidden due to type permissions or unrecognized formats.',
-        play: 'Play', pause: 'Pause', seek: 'Seek', volume: 'Volume', fullscreen: 'Fullscreen', playbackRate: 'Playback rate',
+        fullscreen: 'Fullscreen', jumpTc: 'Go to timecode',
         metadata: 'Metadata', readOnly: 'Read only', asset: 'Asset', source: 'Source',
         peopleEmpty: 'No people or role information is available for this record.',
         title: 'Title', role: 'Role', people: 'People / roles', program_original_name: 'Original programme name', program_name: 'Broadcast programme name',
@@ -73,7 +73,7 @@
     const t = (key) => words[languageSelect?.value === 'tr' ? 'tr' : 'en'][key] || words.en.legacy_request_failed;
     const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const cards = global.createMainAssetCardRenderer({ escapeHtml: esc });
-    const viewer = global.createReadOnlyMediaViewer({ escapeHtml: esc, t });
+    const viewer = global.createReadOnlyMediaViewer({ t });
     let mediaCleanup = () => {};
     const typeOf = (asset) => asset.mime_types.some((mime) => mime.startsWith('video/')) || asset.video_preview_available ? 'video'
       : asset.mime_types.some((mime) => mime.startsWith('audio/')) ? 'audio' : asset.mime_types.some((mime) => mime.startsWith('image/')) ? 'image' : 'asset';
@@ -149,7 +149,7 @@
           </div>
         </details>`;
     }
-    function renderResults() {
+    function renderResults(preserveScrollTop = null) {
       if (!active) return;
       const status = busy ? 'loading' : error || (!searched ? 'start' : !assets.length ? 'empty' : '');
       const viewControls = `<div class="asset-view-switch" role="group">
@@ -184,6 +184,10 @@
             </div>
           </div>`);
       }
+      if (preserveScrollTop !== null) {
+        const grid = resultsBody.querySelector('.legacy-results-grid');
+        if (grid) grid.scrollTop = preserveScrollTop;
+      }
     }
     function renderDetails() {
       if (!active) return;
@@ -192,7 +196,7 @@
       if (!asset) { detailsBody.innerHTML = `<div class="integration-detail-empty">${esc(t('choose'))}</div>`; return; }
       const fields = ['title', 'program_original_name', 'program_name', 'synopsis', 'keywords', 'asset_id', 'sequence_id', 'media_id',
         'storage_id', 'project_number', 'duration_raw', 'event_start_date_raw', 'ingest_date_raw', 'image_name', 'document_name', 'media_formats', 'mime_types'];
-      detailsBody.innerHTML = `<div class="detail-video-layout legacy-asset-detail">
+      detailsBody.innerHTML = `<div class="detail-video-layout legacy-asset-detail${asset.previewUrl ? ' video-detail-mode' : ''}">
         <div class="detail-video-fixed">${asset.previewUrl ? viewer.render(asset) :
         `<div class="viewer-shell"><div class="viewer-head"><h4 class="viewer-asset-name">${esc(asset.title)}</h4></div>${asset.thumbnailUrl ? `<img class="asset-viewer legacy-detail-thumbnail" src="${esc(asset.thumbnailUrl)}" alt="${esc(asset.title)}">` : ''}<p class="asset-meta">${esc(t('noPreview'))}</p></div>`}</div>
         <div class="detail-video-meta"><h3>${highlight(asset.title)}</h3><p>${highlight(asset.synopsis || '—')}</p>
@@ -204,7 +208,7 @@
         ${fields.filter((field) => field !== 'keywords').map((field) => { const value = Array.isArray(asset[field]) ? asset[field].join(' · ') : asset[field] || '';
           return `<label data-legacy-field="${field}">${esc(t(field))}<div class="legacy-highlight-value">${highlight(value || '—')}</div></label>`; }).join('')}</div></section>
         ${asset.keywords ? `<section class="inline-grid legacy-keywords-section"><details><summary>${esc(t('keywords'))}<span>${asset.keywords.split(/[;,\n]/).filter((tag) => tag.trim()).length}</span></summary><div class="legacy-keywords-value" data-legacy-field="keywords">${highlight(asset.keywords)}</div></details></section>` : ''}</div></div>`;
-      mediaCleanup = viewer.mount(detailsBody);
+      mediaCleanup = viewer.mount(detailsBody, asset);
       if (lastQuery.trim()) {
         detailsBody.querySelector?.('.legacy-asset-detail mark.search-hit')?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
       }
@@ -293,7 +297,12 @@
       const record = event.target.closest('[data-legacy-ref]');
       const page = event.target.closest('[data-legacy-page]');
       const mode = event.target.closest('[data-legacy-view]');
-      if (record) { selected = record.dataset.legacyRef; renderResults(); renderDetails(); }
+      if (record) {
+        const scrollTop = resultsBody.querySelector('.legacy-results-grid')?.scrollTop ?? null;
+        selected = record.dataset.legacyRef;
+        renderResults(scrollTop);
+        renderDetails();
+      }
       else if (page && !page.disabled) search(Number(page.dataset.legacyPage));
       else if (mode) { view = mode.dataset.legacyView; renderResults(); }
     });
@@ -334,7 +343,13 @@
     resultsBody.addEventListener('keydown', (event) => {
       if (!active || !['Enter', ' '].includes(event.key)) return;
       const record = event.target.closest('[data-legacy-ref]');
-      if (record) { event.preventDefault(); selected = record.dataset.legacyRef; renderResults(); renderDetails(); }
+      if (record) {
+        event.preventDefault();
+        const scrollTop = resultsBody.querySelector('.legacy-results-grid')?.scrollTop ?? null;
+        selected = record.dataset.legacyRef;
+        renderResults(scrollTop);
+        renderDetails();
+      }
     });
     function sync(item) {
       const next = item?.type === 'tedial-legacy-tarsys4' ? item : null;

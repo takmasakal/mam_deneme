@@ -19,7 +19,8 @@
     } = deps || {};
 
 function initAudioTools(mediaEl, asset, root = document) {
-  const byId = (id) => root.querySelector(`#${id}`);
+  const remote = root.classList?.contains('remote-viewer');
+  const byId = (id) => root.querySelector(`#${remote ? 'remote-' : ''}${id}`);
   const controlsWrap = byId('channelControls');
   const graphCanvas = byId('audioGraph');
   const groupChannelsInput = byId('groupChannels');
@@ -31,7 +32,7 @@ function initAudioTools(mediaEl, asset, root = document) {
 
   const ua = String(navigator.userAgent || '');
   const isSafari = /Safari/i.test(ua) && !/(Chrome|Chromium|Edg|OPR|CriOS|FxiOS)/i.test(ua);
-  if (isSafari) {
+  if (isSafari && !remote) {
     const toolsRoot = controlsWrap.closest('.audio-tools');
     toolsRoot?.classList.add('hidden');
     return () => {
@@ -64,7 +65,7 @@ function initAudioTools(mediaEl, asset, root = document) {
     analyser.fftSize = 2048;
     return analyser;
   });
-  trackPreviewSource.connect(trackPreviewSplitter);
+  if (!remote) trackPreviewSource.connect(trackPreviewSplitter);
   const trackMonitorLeftBus = ctx.createGain();
   const trackMonitorRightBus = ctx.createGain();
   const trackMonitorMerger = ctx.createChannelMerger(2);
@@ -153,7 +154,16 @@ function initAudioTools(mediaEl, asset, root = document) {
   const selected = Array.from({ length: channelCount }, () => true);
   let rafId = null;
 
-  source.connect(splitter);
+  if (remote) {
+    // Remote MP4s have no channel metadata. Mirror the browser's stereo mix before splitting.
+    const stereo = ctx.createGain();
+    stereo.channelCountMode = 'explicit';
+    stereo.channelCount = 2;
+    source.connect(stereo).connect(splitter);
+    trackPreviewSource.connect(stereo);
+  } else {
+    source.connect(splitter);
+  }
 
   for (let i = 0; i < channelCount; i += 1) {
     const gain = ctx.createGain();
@@ -548,7 +558,9 @@ function initAudioTools(mediaEl, asset, root = document) {
     syncTrackPreviewPlayback();
   };
   const onMediaPause = () => { if (externalMonitorActive) trackPreview.pause(); };
-  const onMediaSeeking = () => syncTrackPreviewTime(true);
+  const onMediaSeeking = () => {
+    syncTrackPreviewTime(true);
+  };
   const onMediaTimeUpdate = () => syncTrackPreviewTime(false);
   const onMediaRateChange = () => syncTrackPreviewPlayback();
   const ensureAudioContext = () => {
@@ -599,7 +611,7 @@ function initAudioTools(mediaEl, asset, root = document) {
   const renderAudioGraph = () => {
     const { width, height } = resizeCanvasToDisplay();
     const lightToolsTheme = document.documentElement.dataset.theme === 'light'
-      && (document.body.classList.contains('video-tools-page-mode') || Boolean(graphCanvas.closest('#assetDetail')));
+      && (remote || document.body.classList.contains('video-tools-page-mode') || Boolean(graphCanvas.closest('#assetDetail')));
     g.clearRect(0, 0, width, height);
     g.fillStyle = lightToolsTheme ? '#f1f3f6' : (compactAudioPanel ? '#101923' : '#121212');
     g.fillRect(0, 0, width, height);
@@ -615,7 +627,7 @@ function initAudioTools(mediaEl, asset, root = document) {
       .map((item) => String(item.textContent || '').trim());
     const cols = activeChannelCount;
     const gap = compactAudioPanel ? Math.min(16, Math.max(2, width / (cols * 6))) : 10;
-    const isDetailGraph = Boolean(graphCanvas.closest('#assetDetail'));
+    const isDetailGraph = Boolean(graphCanvas.closest('#assetDetail, .remote-viewer'));
     const baselineCols = 8;
     const baselineMeterW = Math.max(18, Math.floor((width - ((baselineCols + 1) * gap)) / baselineCols));
     const computedMeterW = Math.max(18, Math.floor((width - ((cols + 1) * gap)) / cols));

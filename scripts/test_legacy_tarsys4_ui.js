@@ -22,6 +22,9 @@ class Element {
 }
 async function run() {
   const integrationScript = fs.readFileSync('public/main-integrations.js', 'utf8');
+  const playerTools = fs.readFileSync('public/main-video-tools.js', 'utf8');
+  assert.match(playerTools, /const onFrameStepPreview = async \(\) => \{[\s\S]*?await mediaEl\.play\(\)/);
+  assert.doesNotMatch(playerTools, /if \(remote\) return playFrameCue/);
   assert.match(integrationScript, /if \(kindOf\(item \|\| \{\}\) === 'legacy'\) \{[\s\S]*?detailsSubtitle\.hidden = true;[\s\S]*?legacyWorkspace\?\.renderDetails\(\);/);
   const integrationStyles = fs.readFileSync('public/styles/main-integrations.css', 'utf8');
   assert.doesNotMatch(integrationStyles, /body\.legacy-tarsys4-mode \.asset-list-page-(?:btn|current|size)/);
@@ -34,7 +37,9 @@ async function run() {
   const form = new Element(); const query = new Element(); const clear = new Element();
   form.nodes['[name="q"]'] = query;
   form.nodes['.search-actions-row'] = new Element();
-  const resultsBody = new Element(); const detailsBody = new Element(); const languageSelect = new Element();
+  const resultsBody = new Element(); const resultsGrid = new Element(); const detailsBody = new Element(); const languageSelect = new Element();
+  resultsGrid.scrollTop = 384;
+  resultsBody.nodes['.legacy-results-grid'] = resultsGrid;
   let matchScrollOptions = null;
   detailsBody.nodes['.legacy-asset-detail mark.search-hit'] = {
     scrollIntoView(options) { matchScrollOptions = options; }
@@ -64,6 +69,10 @@ async function run() {
   for (const file of ['public/main-asset-card.js', 'public/main-media-viewer.js', 'public/main-legacy-tarsys4.js']) {
     vm.runInNewContext(fs.readFileSync(file, 'utf8'), sandbox);
   }
+  sandbox.window.mediaViewer = sandbox.window.createMainMediaViewerModule({
+    escapeHtml: String, t: key => key, isVideo: asset => asset.type === 'video',
+    detailVideoPinnedRef: { get: () => false }
+  }).mediaViewer;
   const workspace = sandbox.window.createLegacyTarsys4Workspace({ languageSelect, resultsBody, detailsBody });
   workspace.sync({ id: 'legacy', type: 'tedial-legacy-tarsys4', searchFilters: ['all', 'video', 'audio', 'image'] });
   workspace.renderResults();
@@ -85,7 +94,17 @@ async function run() {
   assert.doesNotMatch(resultsBody.innerHTML, /TEKNİK YÖNETMEN/);
   assert.match(resultsBody.innerHTML, /legacy-result-state|legacy-results-grid/);
   await resultsBody.fire('click', { closest: (selector) => selector === '[data-legacy-ref]' ? { dataset: { legacyRef: 'record-1' } } : null });
-  assert.match(detailsBody.innerHTML, /<video controls/);
+  assert.equal(resultsGrid.scrollTop, 384);
+  assert.match(detailsBody.innerHTML, /<video .*src="\/api\/integrations\/legacy\/media\/ref\/video"/);
+  assert.doesNotMatch(detailsBody.innerHTML, /saveCutBtn|videoToolsBtn|videoOcrExtractBtn|videoSubtitleExtractBtn|data-remote-fullscreen/);
+  for (const control of ['currentTimecode', 'playbackRateBackBtn', 'playbackRateForwardBtn', 'audioGraph',
+    'customSeekRange', 'groupChannels', 'detailVideoPinBtn']) {
+    assert.ok(detailsBody.innerHTML.includes(control), control);
+  }
+  assert.match(detailsBody.innerHTML, /id="remote-reverseFrameBtn"/);
+  assert.match(detailsBody.innerHTML, /id="remote-forwardFrameBtn"/);
+  assert.doesNotMatch(detailsBody.innerHTML, /class="player-controls-box control-stickbar"/);
+  assert.doesNotMatch(detailsBody.innerHTML, /markInBtn|markOutBtn|goInBtn|goOutBtn|markSummary|clearMarksBtn|customMark(In|Out)Tick|cutsList|cut-box/);
   assert.equal(matchScrollOptions?.block, 'center');
   assert.equal(matchScrollOptions?.behavior, 'smooth');
   assert.match(detailsBody.innerHTML, /unknown-unit/); assert.match(detailsBody.innerHTML, /unknown-date/);

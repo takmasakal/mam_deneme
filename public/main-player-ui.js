@@ -171,20 +171,23 @@
     }
 
     function initDetailVideoPin(root = document) {
-      const pinBtn = root.querySelector('#detailVideoPinBtn');
+      const prefix = root.classList?.contains('legacy-asset-detail') ? 'remote-' : '';
+      const pinBtn = root.querySelector('#' + prefix + 'detailVideoPinBtn');
       if (!pinBtn) return () => {};
-      const mediaEl = root.querySelector('#assetMediaEl');
+      const mediaEl = root.querySelector('#' + prefix + 'assetMediaEl');
       const customLikeMode = useCustomLikeTimelineUI();
       const videoMainCol = root.querySelector('.detail-video-fixed .video-main-col');
       const overlayControls = Array.from(root.querySelectorAll('.detail-video-fixed .custom-player-bar, .detail-video-fixed .player-controls-box'));
 
       const showPinnedOverlayControls = (show) => {
         root.classList.toggle('detail-video-show-overlay-controls', Boolean(show && detailVideoPinnedRef.get()));
+        root.querySelectorAll('.remote-frame-step').forEach((button) => { button.hidden = Boolean(detailVideoPinnedRef.get()); });
       };
 
       const applyPinUi = () => {
         const pinned = detailVideoPinnedRef.get();
         root.classList.toggle('detail-video-pinned', pinned);
+        root.querySelectorAll('.remote-frame-step').forEach((button) => { button.hidden = pinned; });
         if (!pinned) showPinnedOverlayControls(false);
         pinBtn.classList.toggle('active', pinned);
         const label = pinned ? t('unpin_video') : t('pin_video');
@@ -246,7 +249,8 @@
     }
 
     function initCustomVideoControls(mediaEl, root = document, asset = null) {
-      const byId = (id) => root.querySelector(`#${id}`);
+      const prefix = root.classList?.contains('remote-viewer') ? 'remote-' : '';
+      const byId = (id) => root.querySelector(`#${prefix}${id}`);
       const bar = byId('customPlayerBar');
       const playBtn = byId('customPlayPauseBtn');
       const currentEl = byId('customCurrentTime');
@@ -303,7 +307,7 @@
       });
 
       const syncButtons = () => {
-        const paused = mediaEl.paused || mediaEl.ended;
+        const paused = !mediaEl.__mamIsReversing?.() && (mediaEl.paused || mediaEl.ended);
         const muted = mediaEl.muted || mediaEl.volume <= 0;
         playBtn.textContent = paused ? '▶' : '⏸';
         muteBtn.textContent = muted ? '🔇' : '🔊';
@@ -323,6 +327,7 @@
       };
 
       const onPlayPause = async () => {
+        if (mediaEl.__mamIsReversing?.()) return mediaEl.__mamStopReversePlayback();
         const preferredDirection = typeof mediaEl.__mamPreferredPlaybackDirection === 'function'
           ? mediaEl.__mamPreferredPlaybackDirection()
           : 'forward';
@@ -396,6 +401,7 @@
       mediaEl.addEventListener('durationchange', rebuildSeekScale);
       mediaEl.addEventListener('durationchange', syncTimeline);
       mediaEl.addEventListener('play', syncButtons);
+      mediaEl.addEventListener('mam:reversechange', syncButtons);
       mediaEl.addEventListener('pause', syncButtons);
       mediaEl.addEventListener('ended', syncButtons);
       mediaEl.addEventListener('volumechange', onVolumeSync);
@@ -419,6 +425,7 @@
         mediaEl.removeEventListener('durationchange', rebuildSeekScale);
         mediaEl.removeEventListener('durationchange', syncTimeline);
         mediaEl.removeEventListener('play', syncButtons);
+        mediaEl.removeEventListener('mam:reversechange', syncButtons);
         mediaEl.removeEventListener('pause', syncButtons);
         mediaEl.removeEventListener('ended', syncButtons);
         mediaEl.removeEventListener('volumechange', onVolumeSync);

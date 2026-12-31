@@ -103,6 +103,7 @@
         if (reverseTimer) {
           clearInterval(reverseTimer);
           reverseTimer = null;
+          mediaEl.dispatchEvent(new Event('mam:reversechange'));
         }
       };
 
@@ -150,13 +151,14 @@
             return `<button type="button" class="playback-rate-option${isActive ? ' active' : ''}" data-rate="${rate}" role="menuitemradio" aria-checked="${isActive ? 'true' : 'false'}">${rate}x</button>`;
           })
           .join('');
-        document.body.appendChild(menuEl);
+        (triggerBtn.closest('.remote-viewer:fullscreen') || document.body).appendChild(menuEl);
         positionMenu(anchorBtn);
       };
 
       const onLabelClick = (event) => {
         event.preventDefault();
         event.stopPropagation();
+        if (triggerBtn.id === 'remote-playbackRateBtn') forwardBtn.click();
       };
 
       const applyPreferredRate = () => {
@@ -186,6 +188,7 @@
             updateButtonHint();
           }
         }, Math.max(16, Math.round(1000 / fps)));
+        mediaEl.dispatchEvent(new Event('mam:reversechange'));
         updateButtonHint();
       };
 
@@ -200,7 +203,8 @@
       };
 
       const onPause = () => {
-        if (suppressPauseHandling) return;
+        // pause() queues its event; the reverse timer may already be running.
+        if (suppressPauseHandling || reverseTimer) return;
         updateButtonHint();
         if (preferredDirection === 'reverse') {
           stopReversePlayback();
@@ -219,7 +223,7 @@
         const target = event.target;
         if (!(target instanceof HTMLElement)) return;
         const option = target.closest('.playback-rate-option');
-        if (!(option instanceof HTMLElement)) return;
+        if (!(option instanceof HTMLElement) || !menuEl?.contains(option)) return;
         const selectedRate = Number(option.dataset.rate || 1);
         const direction = String(menuEl?.dataset.direction || 'forward') === 'reverse' ? 'reverse' : 'forward';
         const nextRate = Number(selectedRate) || 1;
@@ -228,8 +232,10 @@
         preferredDirection = Math.abs(nextRate - 1) < 0.001 ? 'forward' : direction;
         mediaEl.dataset.preferredPlaybackRate = String(nextRate);
         mediaEl.dataset.preferredPlaybackDirection = preferredDirection;
+        const resumeForward = reverseTimer && preferredDirection === 'forward';
         if (isPlaying()) applyDirectionState();
         else updateButtonHint();
+        if (resumeForward) mediaEl.play().catch(() => {});
         closeMenu();
       };
 
@@ -286,6 +292,7 @@
       updateButtonHint();
 
       mediaEl.__mamPreferredPlaybackDirection = () => preferredDirection;
+      mediaEl.__mamIsReversing = () => Boolean(reverseTimer);
       mediaEl.__mamStartReversePlayback = () => startReversePlayback();
       mediaEl.__mamStopReversePlayback = () => stopReversePlayback();
 
@@ -304,21 +311,25 @@
         mediaEl.removeEventListener('pause', onPause);
         mediaEl.removeEventListener('ended', updateButtonHint);
         delete mediaEl.__mamPreferredPlaybackDirection;
+        delete mediaEl.__mamIsReversing;
         delete mediaEl.__mamStartReversePlayback;
         delete mediaEl.__mamStopReversePlayback;
       };
     }
 
     function initFrameControls(mediaEl, asset, root = document, options = {}) {
-      const byId = (id) => root.querySelector(`#${id}`);
-      const byIdGlobal = (id) => byId(id) || document.getElementById(id);
+      const remote = options.remotePreview === true;
+      const byId = (id) => root.querySelector(`#${remote ? 'remote-' : ''}${id}`);
+      const byIdGlobal = (id) => byId(id) || (!remote && document.getElementById(id));
       const playbackRateBackBtn = byIdGlobal('playbackRateBackBtn');
       const playbackRateBtn = byIdGlobal('playbackRateBtn');
       const playbackRateForwardBtn = byIdGlobal('playbackRateForwardBtn');
       const playBtn = byId('playBtn');
+      const frameBackBtn = remote ? byId('remote-reverseFrameBtn') : byId('reverseFrameBtn');
+      const frameForwardBtn = remote ? byId('remote-forwardFrameBtn') : byId('forwardFrameBtn');
       const stopBtn = byId('stopBtn');
-      const reverseFrameBtn = byId('reverseFrameBtn');
-      const forwardFrameBtn = byId('forwardFrameBtn');
+      const reverseFrameBtn = frameBackBtn;
+      const forwardFrameBtn = frameForwardBtn;
       const currentTimecodeEl = byIdGlobal('currentTimecode');
       const markSummary = byId('markSummary');
       const markInTick = byId('markInTick');
@@ -353,13 +364,14 @@
         return fullscreenTarget;
       };
 
-      if (!playBtn || !reverseFrameBtn || !forwardFrameBtn || !currentTimecodeEl || !markSummary) {
+      if ((!remote && !playBtn) || !reverseFrameBtn || !forwardFrameBtn || !currentTimecodeEl || (!remote && !markSummary)) {
+        fullscreenOverlayCleanup?.();
         return () => {};
       }
 
       const playbackRateCleanup = initPlaybackRateLongPress(mediaEl, playbackRateBtn, playbackRateBackBtn, playbackRateForwardBtn, asset);
-      const marks = cutMarksByAsset.get(asset.id) || { in: null, out: null };
-      cutMarksByAsset.set(asset.id, marks);
+      const marks = (!remote && cutMarksByAsset.get(asset.id)) || { in: null, out: null };
+      if (!remote) cutMarksByAsset.set(asset.id, marks);
       const cuts = Array.isArray(asset.cuts) ? [...asset.cuts] : [];
       let activeCutId = String(options.focusCutId || '').trim() || null;
       let showActiveCutTicks = Boolean(activeCutId);
@@ -394,6 +406,7 @@
       };
 
       const updateMarks = () => {
+        if (!markSummary) return;
         const inTc = marks.in == null ? '--:--:--:--' : secondsToTimecode(marks.in, getFps());
         const outTc = marks.out == null ? '--:--:--:--' : secondsToTimecode(marks.out, getFps());
         const segment = marks.in != null && marks.out != null && marks.out >= marks.in
@@ -410,6 +423,7 @@
       };
 
       const syncMarkTicks = () => {
+        if (remote) return;
         const duration = Number.isFinite(mediaEl.duration) && mediaEl.duration > 0 ? mediaEl.duration : 0;
         const activeCut = cuts.find((c) => c.cutId === activeCutId) || null;
         const fallbackIn = marks.in;
@@ -495,6 +509,7 @@
       };
 
       const step = (direction) => {
+        mediaEl.__mamStopReversePlayback?.();
         const delta = direction / getFps();
         const nextTime = Math.max(0, mediaEl.currentTime + delta);
         mediaEl.pause();
@@ -503,7 +518,7 @@
       };
 
       const syncPlayButton = () => {
-        const isPaused = mediaEl.paused || mediaEl.ended;
+        const isPaused = !mediaEl.__mamIsReversing?.() && (mediaEl.paused || mediaEl.ended);
         playBtn.textContent = isPaused ? '▶' : '⏸';
         playBtn.title = isPaused ? t('play') : t('pause');
         playBtn.setAttribute('aria-label', isPaused ? t('play') : t('pause'));
@@ -524,6 +539,7 @@
       };
 
       const onPlay = async () => {
+        if (mediaEl.__mamIsReversing?.()) return mediaEl.__mamStopReversePlayback();
         const preferredDirection = typeof mediaEl.__mamPreferredPlaybackDirection === 'function'
           ? mediaEl.__mamPreferredPlaybackDirection()
           : 'forward';
@@ -716,21 +732,25 @@
         const initialTc = String(tcNode.dataset.tcValue || '').trim();
         if (!initialTc || initialTc.includes('--')) return;
         const nextTc = await openTimecodeJumpDialog?.(initialTc);
-        if (!nextTc) return;
-        const nextSeconds = parseTimecodeInput(nextTc, getFps());
-        if (!Number.isFinite(nextSeconds)) {
+        if (!nextTc || (remote && !mediaEl.isConnected)) return;
+        const value = /^\d+:[0-5]\d:[0-5]\d$/.test(nextTc) ? nextTc + ':00' : nextTc;
+        const nextSeconds = parseTimecodeInput(value, getFps());
+        const invalidFrames = value.includes(':') && (!/^\d+:[0-5]\d:[0-5]\d:\d+$/.test(value)
+          || Number(value.split(':')[3]) >= Math.round(getFps()));
+        if (!Number.isFinite(nextSeconds) || (remote && (invalidFrames || nextSeconds > mediaEl.duration))) {
           alert(t('invalid_timecode'));
           return;
         }
+        mediaEl.__mamStopReversePlayback?.();
         mediaEl.currentTime = snapToFrame(nextSeconds);
         mediaEl.pause();
         updateTimecode();
       };
 
-      playBtn.addEventListener('click', onPlay);
-      markSummary.addEventListener('click', onTimecodeJump);
+      playBtn?.addEventListener('click', onPlay);
+      markSummary?.addEventListener('click', onTimecodeJump);
       root.addEventListener('click', onTimecodeJump);
-      const headerTcSlot = document.getElementById('panelDetailTcSlot');
+      const headerTcSlot = remote ? currentTimecodeEl.closest('.viewer-tc') : document.getElementById('panelDetailTcSlot');
       headerTcSlot?.addEventListener('click', onTimecodeJump);
       const onDoubleClickFullscreen = async (event) => {
         const target = event.target;
@@ -760,6 +780,7 @@
         const target = event.target;
         if (!(target instanceof Element)) return;
         if (target.closest('button, input, select, textarea, a, .custom-player-bar, .player-controls-box')) return;
+        if (mediaEl.__mamIsReversing?.()) return mediaEl.__mamStopReversePlayback();
         if (mediaEl.paused || mediaEl.ended) {
           await mediaEl.play().catch(() => {});
         } else {
@@ -772,7 +793,7 @@
       };
       mediaEl.addEventListener('contextmenu', onMediaContextMenu);
       document.addEventListener('keydown', onEscapeClearCutOverlay);
-      document.addEventListener('keydown', onSubtitleOverlayShortcut);
+      if (!remote) document.addEventListener('keydown', onSubtitleOverlayShortcut);
       stopBtn?.addEventListener('click', onStop);
       reverseFrameBtn.addEventListener('click', () => step(-1));
       forwardFrameBtn.addEventListener('click', () => step(1));
@@ -791,6 +812,7 @@
       mediaEl.addEventListener('durationchange', syncMarkTicks);
       global.addEventListener('resize', syncMarkTicks);
       mediaEl.addEventListener('play', syncPlayButton);
+      mediaEl.addEventListener('mam:reversechange', syncPlayButton);
       mediaEl.addEventListener('pause', syncPlayButton);
       mediaEl.addEventListener('ended', syncPlayButton);
       updateTimecode();
@@ -802,8 +824,8 @@
         playbackRateCleanup?.();
         fullscreenOverlayCleanup?.();
         clipsSection?.removeEventListener('pointerdown', onClipsSectionPointerDown);
-        playBtn.removeEventListener('click', onPlay);
-        markSummary.removeEventListener('click', onTimecodeJump);
+        playBtn?.removeEventListener('click', onPlay);
+        markSummary?.removeEventListener('click', onTimecodeJump);
         root.removeEventListener('click', onTimecodeJump);
         headerTcSlot?.removeEventListener('click', onTimecodeJump);
         mediaEl.removeEventListener('dblclick', onDoubleClickFullscreen, true);
@@ -827,6 +849,7 @@
         mediaEl.removeEventListener('durationchange', syncMarkTicks);
         global.removeEventListener('resize', syncMarkTicks);
         mediaEl.removeEventListener('play', syncPlayButton);
+        mediaEl.removeEventListener('mam:reversechange', syncPlayButton);
         mediaEl.removeEventListener('pause', syncPlayButton);
         mediaEl.removeEventListener('ended', syncPlayButton);
       };

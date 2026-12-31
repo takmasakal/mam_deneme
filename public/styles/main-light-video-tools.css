@@ -322,8 +322,8 @@ html[data-theme="light"] body.video-tools-page-mode .video-tools-page-close-btn:
 /* Light player treatment; layout and control dimensions remain unchanged. */
 html[data-theme="light"] body.video-tools-page-mode .custom-player-bar,
 html[data-theme="light"] body.video-tools-page-mode .player-controls-box,
-html[data-theme="light"] body.video-tools-page-mode #assetDetail .custom-player-bar,
-html[data-theme="light"] body.video-tools-page-mode #assetDetail .player-controls-box {
+html[data-theme="light"] body.video-tools-page-mode :is(#assetDetail, .legacy-asset-detail) .custom-player-bar,
+html[data-theme="light"] body.video-tools-page-mode :is(#assetDetail, .legacy-asset-detail) .player-controls-box {
   background: #f1f3f6 !important;
   color: var(--mam-light-text, #182130) !important;
   border-color: var(--mam-light-border-strong, #cfd6e3) !important;
@@ -332,8 +332,8 @@ html[data-theme="light"] body.video-tools-page-mode #assetDetail .player-control
 
 html[data-theme="light"] body.video-tools-page-mode .custom-player-bar button,
 html[data-theme="light"] body.video-tools-page-mode .player-controls-box button,
-html[data-theme="light"] body.video-tools-page-mode #assetDetail .custom-player-bar button,
-html[data-theme="light"] body.video-tools-page-mode #assetDetail .player-controls-box button,
+html[data-theme="light"] body.video-tools-page-mode :is(#assetDetail, .legacy-asset-detail) .custom-player-bar button,
+html[data-theme="light"] body.video-tools-page-mode :is(#assetDetail, .legacy-asset-detail) .player-controls-box button,
 html[data-theme="light"] body.video-tools-page-mode #panelDetail .timecode-bar button {
   background: #ffffff !important;
   color: var(--mam-light-text, #182130) !important;
@@ -394,8 +394,8 @@ html[data-theme="light"] #panelDetail .detail-subtitle-language-menu {
 
 html[data-theme="light"] #panelDetail .timecode-bar button,
 html[data-theme="light"] #panelDetail .version .timecode-bar button,
-html[data-theme="light"] #panelDetailTcSlot .viewer-rate-btn,
-html[data-theme="light"] #panelDetailTcSlot .viewer-rate-arrow {
+html[data-theme="light"] :is(#panelDetailTcSlot, #integrationDetailsPane) .viewer-rate-btn,
+html[data-theme="light"] :is(#panelDetailTcSlot, #integrationDetailsPane) .viewer-rate-arrow {
   background: #ffffff !important;
   color: var(--mam-light-text, #182130) !important;
   border-color: var(--mam-light-border-strong, #cfd6e3) !important;
@@ -406,16 +406,16 @@ html[data-theme="light"] #panelDetail .timecode-bar button:hover,
 html[data-theme="light"] #panelDetail .timecode-bar button:focus-visible,
 html[data-theme="light"] #panelDetail .version .timecode-bar button:hover,
 html[data-theme="light"] #panelDetail .version .timecode-bar button:focus-visible,
-html[data-theme="light"] #panelDetailTcSlot .viewer-rate-btn:hover,
-html[data-theme="light"] #panelDetailTcSlot .viewer-rate-btn:focus-visible,
-html[data-theme="light"] #panelDetailTcSlot .viewer-rate-arrow:hover,
-html[data-theme="light"] #panelDetailTcSlot .viewer-rate-arrow:focus-visible {
+html[data-theme="light"] :is(#panelDetailTcSlot, #integrationDetailsPane) .viewer-rate-btn:hover,
+html[data-theme="light"] :is(#panelDetailTcSlot, #integrationDetailsPane) .viewer-rate-btn:focus-visible,
+html[data-theme="light"] :is(#panelDetailTcSlot, #integrationDetailsPane) .viewer-rate-arrow:hover,
+html[data-theme="light"] :is(#panelDetailTcSlot, #integrationDetailsPane) .viewer-rate-arrow:focus-visible {
   background: #fff5f7 !important;
   color: var(--mam-light-red, #e60028) !important;
   border-color: rgba(230, 0, 40, 0.42) !important;
 }
 
-html[data-theme="light"] #panelDetailTcSlot .viewer-rate-arrow.is-active {
+html[data-theme="light"] :is(#panelDetailTcSlot, #integrationDetailsPane) .viewer-rate-arrow.is-active {
   background: #ffe8ed !important;
   color: var(--mam-light-red, #e60028) !important;
   border-color: rgba(230, 0, 40, 0.42) !important;
@@ -450,16 +450,16 @@ html[data-theme="light"] #assetDetail.video-detail-mode .detail-video-meta {
   border-top: 0;
 }
 
-html[data-theme="light"] #assetDetail .custom-player-bar,
-html[data-theme="light"] #assetDetail .player-controls-box {
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-player-bar,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .player-controls-box {
   background: #f1f3f6 !important;
   color: var(--mam-light-text, #182130) !important;
   border-color: var(--mam-light-border-strong, #cfd6e3) !important;
   box-shadow: 0 3px 10px rgba(22, 31, 45, 0.06);
 }
 
-html[data-theme="light"] #assetDetail.video-detail-mode.detail-video-pinned .detail-video-fixed .custom-player-bar,
-html[data-theme="light"] #assetDetail.video-detail-mode.detail-video-pinned .detail-video-fixed .player-controls-box {
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail).video-detail-mode.detail-video-pinned .detail-video-fixed .custom-player-bar,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail).video-detail-mode.detail-video-pinned .detail-video-fixed .player-controls-box {
   background: rgba(241, 243, 246, 0.48) !important;
   border-color: rgba(207, 214, 227, 0.56) !important;
   backdrop-filter: blur(8px);
@@ -467,8 +467,8 @@ html[data-theme="light"] #assetDetail.video-detail-mode.detail-video-pinned .det
   box-shadow: 0 8px 18px rgba(22, 31, 45, 0.12);
 }
 
-html[data-theme="light"] #assetDetail .custom-player-bar button,
-html[data-theme="light"] #assetDetail .player-controls-box button,
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-player-bar button,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .player-controls-box button,
 html[data-theme="light"] #assetDetail .cut-actions button,
 html[data-theme="light"] #assetDetail .cut-item-actions button {
   background: #ffffff !important;
@@ -477,8 +477,8 @@ html[data-theme="light"] #assetDetail .cut-item-actions button {
   box-shadow: none !important;
 }
 
-html[data-theme="light"] #assetDetail .custom-player-bar button:hover,
-html[data-theme="light"] #assetDetail .player-controls-box button:hover,
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-player-bar button:hover,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .player-controls-box button:hover,
 html[data-theme="light"] #assetDetail .cut-actions button:hover,
 html[data-theme="light"] #assetDetail .cut-item-actions button:hover {
   background: #fff5f7 !important;
@@ -486,42 +486,42 @@ html[data-theme="light"] #assetDetail .cut-item-actions button:hover {
   border-color: rgba(230, 0, 40, 0.42) !important;
 }
 
-html[data-theme="light"] #assetDetail .custom-time,
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-time,
 html[data-theme="light"] #assetDetail #currentTimecode,
 html[data-theme="light"] #assetDetail #markSummary {
   color: var(--mam-light-text, #182130);
 }
 
-html[data-theme="light"] #assetDetail .custom-seek::-webkit-slider-runnable-track,
-html[data-theme="light"] #assetDetail .custom-volume-vertical::-webkit-slider-runnable-track {
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-seek::-webkit-slider-runnable-track,
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-volume-vertical::-webkit-slider-runnable-track {
   background: #cbd2df;
 }
 
-html[data-theme="light"] #assetDetail .custom-seek::-moz-range-track,
-html[data-theme="light"] #assetDetail .custom-volume-vertical::-moz-range-track {
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-seek::-moz-range-track,
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-volume-vertical::-moz-range-track {
   background: #cbd2df;
 }
 
-html[data-theme="light"] #assetDetail .custom-seek::-webkit-slider-thumb,
-html[data-theme="light"] #assetDetail .custom-volume-vertical::-webkit-slider-thumb {
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-seek::-webkit-slider-thumb,
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-volume-vertical::-webkit-slider-thumb {
   background: #ffffff;
   border-color: var(--mam-light-red, #e60028);
 }
 
-html[data-theme="light"] #assetDetail .custom-seek::-moz-range-thumb,
-html[data-theme="light"] #assetDetail .custom-volume-vertical::-moz-range-thumb {
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-seek::-moz-range-thumb,
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-volume-vertical::-moz-range-thumb {
   background: #ffffff;
   border-color: var(--mam-light-red, #e60028);
 }
 
-html[data-theme="light"] #assetDetail .custom-volume-popover,
+html[data-theme="light"] :is(#assetDetail, #integrationDetailsBody) .custom-volume-popover,
 html[data-theme="light"] #assetDetail .playback-rate-menu {
   background: rgba(255, 255, 255, 0.97);
   border-color: var(--mam-light-border-strong, #cfd6e3);
   box-shadow: 0 10px 24px rgba(22, 31, 45, 0.14);
 }
 
-html[data-theme="light"] #assetDetail .audio-tools,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .audio-tools,
 html[data-theme="light"] #assetDetail .cut-box {
   background: #ffffff;
   color: var(--mam-light-text, #182130);
@@ -529,33 +529,33 @@ html[data-theme="light"] #assetDetail .cut-box {
   box-shadow: 0 4px 12px rgba(22, 31, 45, 0.05);
 }
 
-html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .audio-tools .collapsible-head,
+html[data-theme="light"] body:not(.video-tools-page-mode) :is(#assetDetail, .legacy-asset-detail) .audio-tools .collapsible-head,
 html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .cut-box .collapsible-head {
   background: #fff0f3;
   color: var(--mam-light-red, #e60028);
   border-bottom-color: #f0d9df;
 }
 
-html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .audio-tools .collapsible-head strong,
+html[data-theme="light"] body:not(.video-tools-page-mode) :is(#assetDetail, .legacy-asset-detail) .audio-tools .collapsible-head strong,
 html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .cut-box .collapsible-head strong {
   color: var(--mam-light-red, #e60028);
 }
 
-html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .audio-tools .collapsible-body,
+html[data-theme="light"] body:not(.video-tools-page-mode) :is(#assetDetail, .legacy-asset-detail) .audio-tools .collapsible-body,
 html[data-theme="light"] body:not(.video-tools-page-mode) #assetDetail .cut-box .collapsible-body {
   background: #ffffff;
   color: var(--mam-light-text, #182130);
 }
 
-html[data-theme="light"] #assetDetail .audio-graph-frame,
-html[data-theme="light"] #assetDetail .channel-controls,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .audio-graph-frame,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .channel-controls,
 html[data-theme="light"] #assetDetail .cuts-list {
   background: #f1f3f6;
   color: var(--mam-light-text, #182130);
   border-color: var(--mam-light-border-strong, #cfd6e3);
 }
 
-html[data-theme="light"] #assetDetail .audio-graph-options label,
+html[data-theme="light"] :is(#assetDetail, .legacy-asset-detail) .audio-graph-options label,
 html[data-theme="light"] #assetDetail .cut-label-row label {
   color: var(--mam-light-muted, #6f7989);
 }
