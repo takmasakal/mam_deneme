@@ -31,6 +31,7 @@ async function run() {
   assert.doesNotMatch(playerTools, /if \(remote\) return playFrameCue/);
   assert.match(integrationScript, /if \(kindOf\(item \|\| \{\}\) === 'legacy'\) \{[\s\S]*?detailsSubtitle\.hidden = true;[\s\S]*?legacyWorkspace\?\.renderDetails\(\);/);
   const integrationStyles = fs.readFileSync('public/styles/main-integrations.css', 'utf8');
+  assert.match(integrationStyles, /\.remote-viewer \.custom-player-bar \.remote-frame-step\s*\{\s*width: 60px; min-width: 60px; max-width: 60px;/);
   assert.doesNotMatch(integrationStyles, /body\.legacy-tarsys4-mode \.asset-list-page-(?:btn|current|size)/);
   assert.match(integrationStyles, /body\.legacy-tarsys4-mode \.legacy-results-grid \.asset-card\s*\{[\s\S]*?rgba\(74, 92, 129, \.6\)/);
   assert.match(integrationStyles, /html\[data-theme="light"\] body\.legacy-tarsys4-mode \.legacy-results-grid \.asset-card \{ border-color: #dfe4ec; background: #f1f3f6;/);

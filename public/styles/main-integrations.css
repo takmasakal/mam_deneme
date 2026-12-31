@@ -108,6 +108,9 @@ body.legacy-tarsys4-mode #panelIngest > .ingest-panel-card:has(#ingestForm) { di
 .remote-viewer .custom-player-bar > button,
 .remote-viewer .custom-player-bar .custom-volume-wrap { flex: 0 0 auto; }
 .remote-viewer .custom-player-bar > button { min-width: 30px; padding-inline: 5px; }
+.remote-viewer .custom-player-bar .remote-frame-step {
+  width: 60px; min-width: 60px; max-width: 60px; box-sizing: border-box; padding-inline: 0;
+}
 .remote-viewer .custom-player-bar .custom-time { flex: 0 0 auto; white-space: nowrap; }
 .remote-viewer .custom-player-bar .custom-seek-wrap { flex: 1 1 0; width: auto; }
 .remote-viewer .viewer-core { container-type: inline-size; }
@@ -119,6 +122,7 @@ body.legacy-tarsys4-mode #panelIngest > .ingest-panel-card:has(#ingestForm) { di
 @container (max-width: 360px) {
   .remote-viewer .custom-player-bar { gap: 3px; padding: 4px; }
   .remote-viewer .custom-player-bar button { min-width: 24px; padding: 0 3px; }
+  .remote-viewer .custom-player-bar .remote-frame-step { width: 30px; min-width: 30px; max-width: 30px; padding: 0; }
   .remote-viewer .custom-time { font-size: 10px; }
 }
 body.legacy-tarsys4-mode .integration-pane-heading { margin-bottom: 8px; padding-bottom: 0; border-bottom: 0; }
