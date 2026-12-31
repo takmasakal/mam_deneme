@@ -22,6 +22,10 @@ class Element {
 }
 async function run() {
   const integrationScript = fs.readFileSync('public/main-integrations.js', 'utf8');
+  const playerRuntime = fs.readFileSync('public/main-player-runtime.js', 'utf8');
+  const mediaViewerModule = fs.readFileSync('public/main-media-viewer.js', 'utf8');
+  assert.match(playerRuntime, /const syncPlayButton = \(\) => \{\s*if \(!playBtn\) return;/);
+  assert.doesNotMatch(mediaViewerModule, /const fullscreen = viewer\.querySelector\('\[data-remote-fullscreen\]'\)/);
   const playerTools = fs.readFileSync('public/main-video-tools.js', 'utf8');
   assert.match(playerTools, /const onFrameStepPreview = async \(\) => \{[\s\S]*?await mediaEl\.play\(\)/);
   assert.doesNotMatch(playerTools, /if \(remote\) return playFrameCue/);

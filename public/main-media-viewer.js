@@ -37,7 +37,6 @@
         viewer.querySelector('.audio-tools').hidden = true;
         console.warn('Audio monitor unavailable', error);
       }
-      const fullscreen = viewer.querySelector('[data-remote-fullscreen]');
       const clock = viewer.querySelector('#remote-currentTimecode');
       clock.tabIndex = 0;
       clock.setAttribute('role', 'button');
@@ -50,12 +49,9 @@
       };
       clock.addEventListener('keydown', onClockKey);
       if (heading) heading.appendChild(timecode);
-      const expand = () => global.toggleFullscreenForElement(viewer.querySelector('.viewer-core'));
-      fullscreen.addEventListener('click', expand);
       return () => {
         timecode.remove();
         clock.removeEventListener('keydown', onClockKey);
-        fullscreen.removeEventListener('click', expand);
         for (const cleanup of cleanups.reverse()) cleanup?.();
         media.pause();
         media.removeAttribute('src');

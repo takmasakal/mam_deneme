@@ -518,6 +518,7 @@
       };
 
       const syncPlayButton = () => {
+        if (!playBtn) return;
         const isPaused = !mediaEl.__mamIsReversing?.() && (mediaEl.paused || mediaEl.ended);
         playBtn.textContent = isPaused ? '▶' : '⏸';
         playBtn.title = isPaused ? t('play') : t('pause');
