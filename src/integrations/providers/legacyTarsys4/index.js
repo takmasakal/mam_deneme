@@ -5,7 +5,7 @@ function createLegacyTarsys4Provider({ credentialStore, sessions } = {}) {
   return {
     type: TYPE,
     label: 'Tedial Legacy Tarsys4',
-    capabilities: ['search', 'metadata', 'thumbnail', 'video-preview-114'],
+    capabilities: ['search', 'metadata', 'thumbnail', 'video-preview-114', 'audio-preview-186'],
     mediaTypes: ['video', 'audio', 'photo'],
     searchFilters: Object.keys(FILTERS),
     previewMode: false,

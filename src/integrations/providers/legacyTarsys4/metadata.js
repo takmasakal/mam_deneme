@@ -91,7 +91,8 @@ function mapAsset(doc) {
     instances,
     media_formats: mediaFormats,
     mime_types: [...new Set(instances.map((item) => item.mime).filter(Boolean))],
-    video_preview_available: mediaFormats.includes('114')
+    video_preview_available: mediaFormats.some((format) => String(format).trim() === '114'),
+    audio_preview_available: mediaFormats.some((format) => String(format).trim() === '186')
   };
 }
 function parseSearchResponse(xml) {

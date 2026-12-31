@@ -76,8 +76,12 @@ async function run() {
   }
   sandbox.window.mediaViewer = sandbox.window.createMainMediaViewerModule({
     escapeHtml: String, t: key => key, isVideo: asset => asset.type === 'video',
-    detailVideoPinnedRef: { get: () => false }
+    isAudio: asset => asset.type === 'audio', detailVideoPinnedRef: { get: () => false }
   }).mediaViewer;
+  const sharedViewer = sandbox.window.mediaViewer;
+  sandbox.window.mediaViewer = (asset, options) => asset.type === 'audio'
+    ? `<div class="viewer-shell remote-viewer"><audio controls src="${asset.mediaUrl}"></audio><p data-legacy-audio-error hidden></p></div>`
+    : sharedViewer(asset, options);
   const workspace = sandbox.window.createLegacyTarsys4Workspace({ languageSelect, resultsBody, detailsBody });
   workspace.sync({ id: 'legacy', type: 'tedial-legacy-tarsys4', searchFilters: ['all', 'video', 'audio', 'image'] });
   workspace.renderResults();
@@ -119,20 +123,34 @@ async function run() {
   assert.match(detailsBody.innerHTML, /18/);
   assert.match(detailsBody.innerHTML, /legacy-keywords-section/);
   assert.match(detailsBody.innerHTML, /<summary>Anahtar kelimeler<span>1<\/span><\/summary>/);
+  const audioRecord = { ...record, title: 'ATATÜRK SES KAYDI', mime_types: ['WAV-mp3'], media_formats: ['186'],
+    previewUrl: '', audioPreviewUrl: '/api/integrations/legacy/media/audio-ref/audio', video_preview_available: false };
+  payload.assets = [audioRecord];
+  await form.fire('keydown', query, { key: 'Enter' });
+  await new Promise(setImmediate);
+  workspace.sync({ id: 'legacy', type: 'tedial-legacy-tarsys4', searchFilters: ['all', 'video', 'audio', 'image'] });
+  workspace.renderResults();
+  await resultsBody.fire('click', { closest: (selector) => selector === '[data-legacy-ref]' ? { dataset: { legacyRef: audioRecord.ref } } : null });
+  assert.match(detailsBody.innerHTML, /<audio controls src="\/api\/integrations\/legacy\/media\/audio-ref\/audio"><\/audio>/);
+  assert.doesNotMatch(detailsBody.innerHTML, /detail-video-mode/);
+  audioRecord.audioPreviewUrl = '';
+  workspace.renderDetails();
+  assert.match(detailsBody.innerHTML, /Ses önizlemesi mevcut değil\./);
+  assert.doesNotMatch(detailsBody.innerHTML, /<audio controls/);
   query.value = 'edited but not submitted';
   await resultsBody.fire('click', { closest: (selector) => selector === '[data-legacy-page]' ? { dataset: { legacyPage: '1' } } : null });
   await new Promise(setImmediate);
-  const pageRequest = new URL(requests[1].url, 'http://local');
+  const pageRequest = new URL(requests[2].url, 'http://local');
   assert.equal(pageRequest.searchParams.get('page'), '1');
   assert.equal(pageRequest.searchParams.get('q'), 'İSTANBUL');
   const pageInput = { value: '3', closest: (selector) => selector === '[data-legacy-page-input]' ? pageInput : null };
   await resultsBody.fire('change', pageInput);
   await new Promise(setImmediate);
-  assert.equal(new URL(requests[2].url, 'http://local').searchParams.get('page'), '2');
+  assert.equal(new URL(requests[3].url, 'http://local').searchParams.get('page'), '2');
   const pageSizeSelect = { value: '50', closest: (selector) => selector === '[data-legacy-page-size]' ? pageSizeSelect : null };
   await resultsBody.fire('change', pageSizeSelect);
   await new Promise(setImmediate);
-  const sizeRequest = new URL(requests[3].url, 'http://local');
+  const sizeRequest = new URL(requests[4].url, 'http://local');
   assert.equal(sizeRequest.searchParams.get('page'), '0');
   assert.equal(sizeRequest.searchParams.get('pageSize'), '50');
   languageSelect.value = 'en';

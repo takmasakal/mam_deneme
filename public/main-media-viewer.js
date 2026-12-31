@@ -1,9 +1,11 @@
 (function attachMainMediaViewerModule(global) {
   function createReadOnlyMediaViewer({ t }) {
     function previewAsset(asset) {
+      const isAudio = Boolean(asset.audioPreviewUrl) && !asset.previewUrl;
+      const mediaUrl = isAudio ? asset.audioPreviewUrl : asset.previewUrl;
       return {
-        id: 'tarsys4:' + asset.ref, type: 'video', title: asset.title, thumbnailUrl: asset.thumbnailUrl,
-        mediaUrl: asset.previewUrl, proxyUrl: asset.previewUrl, videoFrameRate: Number(asset.videoFrameRate) || 25
+        id: 'tarsys4:' + asset.ref, type: isAudio ? 'audio' : 'video', title: asset.title,
+        thumbnailUrl: asset.thumbnailUrl, mediaUrl, proxyUrl: mediaUrl, videoFrameRate: Number(asset.videoFrameRate) || 25
       };
     }
 
@@ -17,7 +19,28 @@
     function mount(root, asset) {
       const viewer = root.querySelector('.remote-viewer');
       if (!viewer) return () => {};
-      const media = viewer.querySelector('video');
+      const media = viewer.querySelector('video, audio');
+      if (!media) return () => {};
+      if (String(media.tagName || '').toLowerCase() === 'audio') {
+        const loadingCleanup = global.initMediaViewerLoadingStates(viewer);
+        const error = viewer.querySelector('[data-legacy-audio-error]');
+        const onError = () => {
+          if (!error) return;
+          error.hidden = false;
+          error.textContent = t('audioPreviewError');
+        };
+        const onReady = () => { if (error) error.hidden = true; };
+        media.addEventListener('error', onError);
+        media.addEventListener('loadedmetadata', onReady);
+        return () => {
+          loadingCleanup?.();
+          media.removeEventListener('error', onError);
+          media.removeEventListener('loadedmetadata', onReady);
+          media.pause();
+          media.removeAttribute('src');
+          media.load();
+        };
+      }
       const preview = previewAsset(asset);
       const detail = viewer.closest('.legacy-asset-detail');
       const heading = root.closest('.integration-details-pane')?.querySelector('.integration-pane-heading');
@@ -600,6 +623,7 @@ function mediaViewer(asset, options = {}) {
           ${subtitleTrackMarkup(asset)}
         </audio>
         ${loadingOverlay()}
+        ${remotePreview ? `<p class="legacy-audio-preview-error" data-legacy-audio-error role="alert" hidden>${escapeHtml(options.audioPreviewErrorLabel || t('preview_not_available'))}</p>` : ''}
       </div>
       ${audioToolsMode ? `
       <div class="custom-player-bar audio-custom-player-bar" id="customPlayerBar">

@@ -72,7 +72,8 @@ function registerIntegrationRoutes(app, { service, credentialStore, legacyRuntim
         const value = upstream.headers.get(name);
         if (value) res.set(name, value);
       }
-      res.set('Content-Type', req.params.kind === 'video' ? 'video/mp4' : upstream.headers.get('content-type'));
+      res.set('Content-Type', req.params.kind === 'video' ? 'video/mp4'
+        : req.params.kind === 'audio' ? 'audio/mpeg' : upstream.headers.get('content-type'));
       res.set('X-Content-Type-Options', 'nosniff');
       res.set('Referrer-Policy', 'no-referrer');
       if (req.method === 'HEAD' || upstream.status === 416 || !upstream.body) {

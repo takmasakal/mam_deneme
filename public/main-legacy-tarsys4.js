@@ -13,7 +13,8 @@
         choose: 'Ayrıntılarını görmek için orta kolondan bir kayıt seçin.', account: 'Tedial hesabım', username: 'Kullanıcı adı',
         password: 'Parola', save: 'Hesabımı kaydet', saved: 'Hesabınız kaydedildi. Şimdi arama yapabilirsiniz.', renew: 'Oturumu yeniden aç', authenticated: 'Tedial oturumu açıldı. Yeniden arama yapabilirsiniz.',
         hint: 'Arama şu aşamada harf, rakam ve boşluk kabul eder. Sonuçlar salt okunurdur.',
-        noPreview: 'Bu kayıt için doğrulanmış MP4 önizleme bulunmuyor. Ses ve görsel önizlemeleri henüz etkin değil.',
+        noPreview: 'Bu kayıt için doğrulanmış MP4 önizleme bulunmuyor.',
+        audioNoPreview: 'Ses önizlemesi mevcut değil.', audioPreviewError: 'Ses önizlemesi yüklenemedi.',
         mediaError: 'Önizleme yüklenemedi. Kaydı yeniden arayın; sorun sürerse bağlantı ayarlarını kontrol edin.',
         omitted: 'Tür yetkisi veya tanınmayan format nedeniyle bu sayfada gösterilmeyen kayıtlar var.',
         fullscreen: 'Tam ekran', jumpTc: 'Zaman koduna git',
@@ -45,7 +46,8 @@
         choose: 'Select a record in the middle column to see its details.', account: 'My Tedial account', username: 'Username',
         password: 'Password', save: 'Save my account', saved: 'Your account was saved. You can now search.', renew: 'Sign in again', authenticated: 'Tedial session opened. You can search again.',
         hint: 'Search currently accepts letters, numbers and spaces. Results are read only.',
-        noPreview: 'No verified MP4 preview is available for this record. Audio and image previews are not enabled yet.',
+        noPreview: 'No verified MP4 preview is available for this record.',
+        audioNoPreview: 'Audio preview is not available.', audioPreviewError: 'Audio preview could not be loaded.',
         mediaError: 'Preview could not be loaded. Search again; if the problem continues, check the connection settings.',
         omitted: 'Some records on this page are hidden due to type permissions or unrecognized formats.',
         fullscreen: 'Fullscreen', jumpTc: 'Go to timecode',
@@ -75,8 +77,11 @@
     const cards = global.createMainAssetCardRenderer({ escapeHtml: esc });
     const viewer = global.createReadOnlyMediaViewer({ t });
     let mediaCleanup = () => {};
-    const typeOf = (asset) => asset.mime_types.some((mime) => mime.startsWith('video/')) || asset.video_preview_available ? 'video'
-      : asset.mime_types.some((mime) => mime.startsWith('audio/')) ? 'audio' : asset.mime_types.some((mime) => mime.startsWith('image/')) ? 'image' : 'asset';
+    const audioFormats = new Set(['18', '41', '67', '99', '178', '186', '188', '190', '213']);
+    const typeOf = (asset) => asset.mime_types.some((mime) => mime.toLowerCase().startsWith('video/')) || asset.video_preview_available ? 'video'
+      : asset.mime_types.some((mime) => mime.toLowerCase().startsWith('audio/'))
+        || asset.media_formats.some((format) => audioFormats.has(String(format).trim())) ? 'audio'
+        : asset.mime_types.some((mime) => mime.toLowerCase().startsWith('image/')) ? 'image' : 'asset';
     function highlight(value) {
       const raw = String(value ?? '');
       const terms = lastQuery.trim().replace(/["“”]/g, '').split(/\s+/u).filter(Boolean).sort((a, b) => b.length - a.length);
@@ -196,9 +201,11 @@
       if (!asset) { detailsBody.innerHTML = `<div class="integration-detail-empty">${esc(t('choose'))}</div>`; return; }
       const fields = ['title', 'program_original_name', 'program_name', 'synopsis', 'keywords', 'asset_id', 'sequence_id', 'media_id',
         'storage_id', 'project_number', 'duration_raw', 'event_start_date_raw', 'ingest_date_raw', 'image_name', 'document_name', 'media_formats', 'mime_types'];
+      const previewAvailable = Boolean(asset.previewUrl || asset.audioPreviewUrl);
+      const unavailableMessage = typeOf(asset) === 'audio' ? t('audioNoPreview') : t('noPreview');
       detailsBody.innerHTML = `<div class="detail-video-layout legacy-asset-detail${asset.previewUrl ? ' video-detail-mode' : ''}">
-        <div class="detail-video-fixed">${asset.previewUrl ? viewer.render(asset) :
-        `<div class="viewer-shell"><div class="viewer-head"><h4 class="viewer-asset-name">${esc(asset.title)}</h4></div>${asset.thumbnailUrl ? `<img class="asset-viewer legacy-detail-thumbnail" src="${esc(asset.thumbnailUrl)}" alt="${esc(asset.title)}">` : ''}<p class="asset-meta">${esc(t('noPreview'))}</p></div>`}</div>
+        <div class="detail-video-fixed">${previewAvailable ? viewer.render(asset) :
+        `<div class="viewer-shell"><div class="viewer-head"><h4 class="viewer-asset-name">${esc(asset.title)}</h4></div>${asset.thumbnailUrl ? `<img class="asset-viewer legacy-detail-thumbnail" src="${esc(asset.thumbnailUrl)}" alt="${esc(asset.title)}">` : ''}<p class="asset-meta">${esc(unavailableMessage)}</p></div>`}</div>
         <div class="detail-video-meta"><h3>${highlight(asset.title)}</h3><p>${highlight(asset.synopsis || '—')}</p>
         <div class="legacy-detail-context"><span>${esc(active.displayName || active.name || 'Tarsys4')}</span><span>${esc(t(typeOf(asset)))}</span><span>${esc(t('readOnly'))}</span></div>
         <section class="inline-grid legacy-people-tasks"><h4>${esc(t('people'))} (${asset.people_count || 0})</h4>${asset.people_tasks?.length

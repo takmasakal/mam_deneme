@@ -43,6 +43,12 @@ async function run() {
   assert.equal(asset.duration_raw, '123');
   assert.equal(asset.keywords, '');
   assert.equal(asset.video_preview_available, true);
+  const audioXml = xml.replace('<MEDIAFORMAT>114</MEDIAFORMAT><MIMETYPE>video/mp4</MIMETYPE>', '<MEDIAFORMAT>186</MEDIAFORMAT><MIMETYPE>WAV-mp3</MIMETYPE>');
+  const audioAsset = parseSearchResponse(wrap(audioXml)).assets[0];
+  assert.equal(audioAsset.audio_preview_available, true);
+  assert.equal(audioAsset.mime_types[0], 'WAV-mp3');
+  const noAudioProxyXml = audioXml.replace('<MEDIAFORMAT>186</MEDIAFORMAT>', '<MEDIAFORMAT>178</MEDIAFORMAT>');
+  assert.equal(parseSearchResponse(wrap(noAudioProxyXml)).assets[0].audio_preview_available, false);
   assert.equal(result.pagination.totalPages, 1);
   const roleRows = Array.from({ length: 18 }, (_, index) => `<V_ROL><ID>${index + 1}</ID><V_ROL_FIRST>${index === 0 ? 'ERİNÇ' : 'KİŞİ' + index}</V_ROL_FIRST><V_ROL_LAST>${index === 0 ? 'BAŞAR' : 'SOYAD' + index}</V_ROL_LAST><V_ROLE_TYPE>${index === 0 ? 'TEKNİK YÖNETMEN' : 'GÖREV' + index}</V_ROLE_TYPE></V_ROL>`).join('');
   const withRoles = xml.replace('</JT>', `<V_ROLE><V_ROL_S>${roleRows}</V_ROL_S></V_ROLE></JT>`);
